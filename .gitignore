@@ -1,0 +1,15 @@
+# 作業用ディレクトリ（受け取った実ファイルの写し）
+work/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# ローカルの個人設定
+CLAUDE.local.md
+.claude/settings.local.json
+
+# OS
+Thumbs.db
+.DS_Store
