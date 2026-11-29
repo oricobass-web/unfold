@@ -5,9 +5,9 @@
 ## いまの状態
 
 - リポジトリ作成済み（private）: https://github.com/oricobass-web/unfold
-- コードはまだ無い。CI とテストの骨組みまで
-- PR #11（CI 設定）、PR #14（文書更新）とも **K の手で merge 済み**（2026-11-29）。branch → PR → merge を二周した
-- 枠（pipeline.py）がブランチ `pipeline-frame` の PR で main 入りを待っている（issue #15）
+- merge 済み: PR #11（CI）、#14（文書）、#16（枠 pipeline.py）。いずれも K の手で
+- v0.1（cli.py + intake.py + 試験 8 本）がブランチ `v0.1-intake` の PR で main 入りを待っている（issue #1）
+- intake は枠に登録しない判断をした: 取り込みは「パス → 項目の列」の入口係で、部品の約束（項目 → 項目）と形が違うため。cli が直接呼び、枠に乗るのは取り込み後の係から
 
 ## 決めたこと
 
@@ -32,8 +32,8 @@
 
 ## 次の一歩
 
-1. K が枠 PR（pipeline-frame、#15）をレビューして merge
-2. その後 v0.1（#1: cli + intake）。intake は最初の本物の部品になる
+1. K が v0.1 PR（v0.1-intake、#1）をレビューして merge
+2. その後 v0.2（#2: detect）。枠に乗る最初の部品になる（ROUTES はまだ全部空のまま）
 
 ## 進め方の注意
 
