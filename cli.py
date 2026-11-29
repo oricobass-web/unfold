@@ -1,0 +1,51 @@
+"""引数の受け取りと、枠の呼び出しだけ。処理は書かない。"""
+
+import argparse
+from pathlib import Path
+
+import intake
+import pipeline
+
+
+def visible(s):
+    """表示できない文字（制御文字など）を \\uXXXX の形に可視化する。出力も信じない。"""
+    return "".join(ch if ch.isprintable() else "\\u{:04x}".format(ord(ch)) for ch in s)
+
+
+def format_manifest(manifest):
+    """manifest を一覧の text に整える。"""
+    lines = [f"# unfold manifest（{len(manifest)} 件）"]
+    for i, item in enumerate(manifest, start=1):
+        note = f"  [{item['note']}]" if item["note"] else ""
+        lines.append(
+            f"{i:03d}  {item['kind']}  {item['bytes']:>10} bytes{note}  {visible(item['source'])}"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="unfold",
+        description="受け取ったファイルを実行せずにほどいて、素の文字として見せる。",
+    )
+    parser.add_argument("path", help="ファイルまたはディレクトリ")
+    parser.add_argument("--work", default="work", help="作業用ディレクトリ（既定: work）")
+    parser.add_argument(
+        "--max-bytes",
+        type=int,
+        default=intake.MAX_BYTES,
+        help=f"この大きさを超えるファイルは写すだけで分解しない（既定: {intake.MAX_BYTES}）",
+    )
+    args = parser.parse_args(argv)
+
+    manifest = intake.take(args.path, args.work, max_bytes=args.max_bytes)
+    manifest = [pipeline.run(item) for item in manifest]
+
+    text = format_manifest(manifest)
+    print(text, end="")
+    (Path(args.work) / "manifest.txt").write_text(text, encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
