@@ -25,6 +25,21 @@ def test_制御文字入りの名前は可視化される():
     assert cli.visible("a\x1b[31mb") == "a\\u001b[31mb"
 
 
+def test_一覧の保存の衝突も一行のエラーで終わり中身は無傷(tmp_path, capsys, monkeypatch):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    (run_dir / "manifest.txt").write_text("先にある中身", encoding="utf-8")
+    monkeypatch.setattr(cli.intake, "take", lambda *a, **k: ([], run_dir))
+
+    rc = cli.main([str(tmp_path), "--work", str(tmp_path / "w")])
+
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert err.startswith("unfold: ")
+    assert "Traceback" not in err
+    assert (run_dir / "manifest.txt").read_text(encoding="utf-8") == "先にある中身"
+
+
 def test_拒んだときは一行のエラーで終わる(tmp_path, capsys):
     (tmp_path / "a.txt").write_text("a", encoding="utf-8")
 

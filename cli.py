@@ -43,15 +43,14 @@ def main(argv=None):
 
     try:
         manifest, run_dir = intake.take(args.path, args.work, max_bytes=args.max_bytes)
+        manifest = [pipeline.run(item) for item in manifest]
+        text = format_manifest(manifest, run_dir)
+        print(text, end="")
+        with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # 写しと同じく排他的に新規作成
+            f.write(text)
     except (FileNotFoundError, ValueError, FileExistsError) as e:
         print(f"unfold: {visible(str(e))}", file=sys.stderr)
         return 1
-    manifest = [pipeline.run(item) for item in manifest]
-
-    text = format_manifest(manifest, run_dir)
-    print(text, end="")
-    with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # 写しと同じく排他的に新規作成
-        f.write(text)
     return 0
 
 
