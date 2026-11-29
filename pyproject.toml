@@ -1,0 +1,7 @@
+# pytest の設定。
+# 素の pytest コマンドはカレントディレクトリを import パスに足さないため、
+# CI（run: pytest）では tests/ からの「import pipeline」が見つからず落ちる。
+# rootdir（このファイルの場所）を pythonpath に明示して、呼び方によらず同じに動かす。
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
