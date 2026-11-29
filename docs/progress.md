@@ -6,8 +6,8 @@
 
 - リポジトリ作成済み（private）: https://github.com/oricobass-web/unfold
 - merge 済み: PR #11（CI）、#14（文書）、#16（枠）、#17（v0.1）、#18（CI 修正: pytest の pythonpath）
-- K が v0.1 をコードレビューし、intake の安全性の指摘 4 件（issue #19。原本上書き 2 件・再取り込み・名前長）。ブランチ `fix-intake-safety`（PR #20）で修正
-- K の二巡目レビュー（別席 tsuzuri による再確認）で追加 3 件: 長い拡張子の名前長残り・コピー中の変更で bytes 札が食い違う・exists() と書き込みの隙間（hardlink 差し込み）。同じ PR #20 で修正。写しと manifest は O_EXCL（"xb"/"x"）で排他的に新規作成する方式に
+- v0.1 への K のレビュー（別席 tsuzuri の再確認含む）で計 7 件＋表示 1 件を指摘・修正（issue #19、PR #20 merge 済み）。写しと manifest は O_EXCL で排他的に新規作成、bytes は写した結果から確定、という決めごとが残った
+- v0.2（detect.py）がブランチ `v0.2-detect` の PR で main 入りを待っている（issue #2）。枠（ROUTES）に乗る最初の部品: 取り込み直後は全部「不明」なので `ROUTES["不明"] = ["detect"]`
 - intake は枠に登録しない判断をした: 取り込みは「パス → 項目の列」の入口係で、部品の約束（項目 → 項目）と形が違うため。cli が直接呼び、枠に乗るのは取り込み後の係から
 
 ## 決めたこと
@@ -33,8 +33,8 @@
 
 ## 次の一歩
 
-1. K が intake 安全性修正の PR（#19 対応）をレビューして merge
-2. その後 v0.2（#2: detect）。枠に乗る最初の部品になる（ROUTES はまだ全部空のまま）
+1. K が v0.2 PR（v0.2-detect、#2）をレビューして merge
+2. その後 v0.3（#3: unfold + render）。宿題: kind が変わった後の再ルーティング——detect が「文書」と書いた項目を「文書」の列（unfold, render）にどう繋ぐか。run() を kind の変化で組み替えるか、cli が二周呼ぶかを v0.3 の頭で決める
 
 ## 進め方の注意
 

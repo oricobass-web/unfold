@@ -3,6 +3,7 @@
 import argparse
 import sys
 
+import detect  # noqa: F401  部品の登録のために読む（自動発見はしない決めごと）
 import intake
 import pipeline
 
