@@ -50,7 +50,8 @@ def main(argv=None):
 
     text = format_manifest(manifest, run_dir)
     print(text, end="")
-    (run_dir / "manifest.txt").write_text(text, encoding="utf-8")
+    with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # 写しと同じく排他的に新規作成
+        f.write(text)
     return 0
 
 

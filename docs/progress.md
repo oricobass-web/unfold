@@ -6,7 +6,8 @@
 
 - リポジトリ作成済み（private）: https://github.com/oricobass-web/unfold
 - merge 済み: PR #11（CI）、#14（文書）、#16（枠）、#17（v0.1）、#18（CI 修正: pytest の pythonpath）
-- K が v0.1 をコードレビューし、intake の安全性の指摘 4 件（issue #19。原本上書き 2 件・再取り込み・名前長）。ブランチ `fix-intake-safety` で修正中
+- K が v0.1 をコードレビューし、intake の安全性の指摘 4 件（issue #19。原本上書き 2 件・再取り込み・名前長）。ブランチ `fix-intake-safety`（PR #20）で修正
+- K の二巡目レビュー（別席 tsuzuri による再確認）で追加 3 件: 長い拡張子の名前長残り・コピー中の変更で bytes 札が食い違う・exists() と書き込みの隙間（hardlink 差し込み）。同じ PR #20 で修正。写しと manifest は O_EXCL（"xb"/"x"）で排他的に新規作成する方式に
 - intake は枠に登録しない判断をした: 取り込みは「パス → 項目の列」の入口係で、部品の約束（項目 → 項目）と形が違うため。cli が直接呼び、枠に乗るのは取り込み後の係から
 
 ## 決めたこと

@@ -115,6 +115,41 @@ def test_原本と同名の衝突でも原本に書かない(tmp_path):
     assert (src / "002_b.txt").read_text(encoding="utf-8") == "ORIGINAL"
 
 
+def test_長い拡張子は写しの名前に引き継がない(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    long_ext = "a." + "x" * 30  # 拡張子が MAX_SUFFIX を超える名前
+    (src / long_ext).write_text("x", encoding="utf-8")
+
+    manifest, _ = intake.take(src, tmp_path / "work")
+
+    assert Path(manifest[0]["copy"]).name == "001"  # 拡張子ごと落とす
+    assert Path(manifest[0]["source"]).name == long_ext  # 元の拡張子は manifest が保持
+
+
+def test_写し先が先に作られていたら切り詰めず中止する(tmp_path):
+    src = tmp_path / "a.txt"
+    src.write_text("new", encoding="utf-8")
+    dst = tmp_path / "001.txt"
+    dst.write_text("既にある中身", encoding="utf-8")
+
+    with pytest.raises(FileExistsError):
+        intake._copy_new(src, dst)
+
+    assert dst.read_text(encoding="utf-8") == "既にある中身"  # 上書きも切り詰めもしない
+
+
+def test_bytesと大きすぎる札は写した結果から確定する(tmp_path):
+    src = tmp_path / "a.txt"
+    src.write_bytes(b"x" * 100)
+
+    manifest, _ = intake.take(src, tmp_path / "work", max_bytes=10)
+
+    item = manifest[0]
+    assert item["bytes"] == Path(item["copy"]).stat().st_size  # 写し自身の大きさ
+    assert item["note"] == "大きすぎる"
+
+
 def test_写しの名前は連番と拡張子だけで長い名前でも写せる(tmp_path):
     src = tmp_path / "src"
     src.mkdir()

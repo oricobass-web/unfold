@@ -1,24 +1,27 @@
 """取り込み: 受け取ったファイルを作業用ディレクトリに写し、manifest（項目の一覧）を作る。
 
 ここだけが元ファイルに触る。触るのは読むときだけで、原本には何も書かない:
-- 入力と作業用ディレクトリが同一・内包の指定は拒む
-- 入力の走査から作業用ディレクトリ配下は除外する
-- 写しは実行ごとの新しい保存先（work_dir/<時刻>/）に置き、既存ファイルを上書きしない
-- 写しの名前は連番＋拡張子だけ（元の名前が長くても名前長制限を超えない）。元の名前は manifest が保持する
+- 入力が作業用ディレクトリの中（または同一）の指定は拒む
+- 作業用ディレクトリが入力の中にあるときは、その配下を走査から除外する
+- 写しは実行ごとの新しい保存先（work_dir/<時刻>/）に、排他的な新規作成（O_EXCL）で書く。
+  存在確認と書き込みの間に割り込まれても、既存のファイル（やリンクの先）を上書きしない
+- 写しの名前は連番＋短い拡張子だけ。長い拡張子は引き継がず、名前長の制限を超えない。
+  元の名前と拡張子は manifest の source が保持する
+- bytes と「大きすぎる」の札は、写した結果そのものから確定する（コピー前の情報を信じない）
 
 項目の札:
 - source: 元の絶対パス
 - copy:   写しの絶対パス
-- bytes:  大きさ
+- bytes:  写しの大きさ
 - kind:   種類。ここでは全部「不明」。v0.2 の detect が書き換える
 - note:   特記。上限を超えたファイルは写すだけで分解しないので「大きすぎる」と書く
 """
 
-import shutil
 import time
 from pathlib import Path
 
 MAX_BYTES = 10_000_000  # これを超えるファイルは写すだけで分解しない
+MAX_SUFFIX = 16  # 写しの名前に引き継ぐ拡張子の長さの上限（ドット込み）
 
 
 def _new_run_dir(work_dir):
@@ -32,6 +35,24 @@ def _new_run_dir(work_dir):
         except FileExistsError:
             continue
     raise FileExistsError(f"作業用ディレクトリに保存先を作れない: {work_dir}")
+
+
+def _copy_new(src, dst):
+    """dst を排他的に新規作成してから写し、写した大きさを返す。
+
+    exists() の確認ではなく "xb"（O_EXCL）で開く。確認と書き込みの間に
+    何か（ファイルやハードリンク）を差し込まれても、開く時点で安全に失敗し、
+    その先にある既存の中身を切り詰めない。
+    """
+    size = 0
+    with open(src, "rb") as s, open(dst, "xb") as d:
+        while True:
+            chunk = s.read(1024 * 1024)
+            if not chunk:
+                break
+            d.write(chunk)
+            size += len(chunk)
+    return size
 
 
 def take(src, work_dir="work", max_bytes=MAX_BYTES):
@@ -70,11 +91,12 @@ def take(src, work_dir="work", max_bytes=MAX_BYTES):
 
     manifest = []
     for i, path in enumerate(files, start=1):
-        size = path.stat().st_size
-        copy_to = run_dir / f"{i:03d}{path.suffix}"
-        if copy_to.exists():
+        suffix = path.suffix if len(path.suffix) <= MAX_SUFFIX else ""
+        copy_to = run_dir / f"{i:03d}{suffix}"
+        try:
+            size = _copy_new(path, copy_to)
+        except FileExistsError:
             raise FileExistsError(f"写し先が既にある。中止する: {copy_to}")
-        shutil.copyfile(path, copy_to)
         manifest.append(
             {
                 "source": str(path),
