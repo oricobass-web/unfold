@@ -1,7 +1,7 @@
 """引数の受け取りと、枠の呼び出しだけ。処理は書かない。"""
 
 import argparse
-from pathlib import Path
+import sys
 
 import intake
 import pipeline
@@ -12,9 +12,12 @@ def visible(s):
     return "".join(ch if ch.isprintable() else "\\u{:04x}".format(ord(ch)) for ch in s)
 
 
-def format_manifest(manifest):
+def format_manifest(manifest, run_dir):
     """manifest を一覧の text に整える。"""
-    lines = [f"# unfold manifest（{len(manifest)} 件）"]
+    lines = [
+        f"# unfold manifest（{len(manifest)} 件）",
+        f"# 写し先: {visible(str(run_dir))}",
+    ]
     for i, item in enumerate(manifest, start=1):
         note = f"  [{item['note']}]" if item["note"] else ""
         lines.append(
@@ -38,12 +41,16 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
 
-    manifest = intake.take(args.path, args.work, max_bytes=args.max_bytes)
-    manifest = [pipeline.run(item) for item in manifest]
-
-    text = format_manifest(manifest)
-    print(text, end="")
-    (Path(args.work) / "manifest.txt").write_text(text, encoding="utf-8")
+    try:
+        manifest, run_dir = intake.take(args.path, args.work, max_bytes=args.max_bytes)
+        manifest = [pipeline.run(item) for item in manifest]
+        text = format_manifest(manifest, run_dir)
+        print(text, end="")
+        with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # 写しと同じく排他的に新規作成
+            f.write(text)
+    except (FileNotFoundError, ValueError, FileExistsError) as e:
+        print(f"unfold: {visible(str(e))}", file=sys.stderr)
+        return 1
     return 0
 
 
