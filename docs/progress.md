@@ -5,8 +5,8 @@
 ## いまの状態
 
 - リポジトリ作成済み（private）: https://github.com/oricobass-web/unfold
-- merge 済み: PR #11（CI）、#14（文書）、#16（枠 pipeline.py）。いずれも K の手で
-- v0.1（cli.py + intake.py + 試験 8 本）がブランチ `v0.1-intake` の PR で main 入りを待っている（issue #1）
+- merge 済み: PR #11（CI）、#14（文書）、#16（枠）、#17（v0.1）、#18（CI 修正: pytest の pythonpath）
+- K が v0.1 をコードレビューし、intake の安全性の指摘 4 件（issue #19。原本上書き 2 件・再取り込み・名前長）。ブランチ `fix-intake-safety` で修正中
 - intake は枠に登録しない判断をした: 取り込みは「パス → 項目の列」の入口係で、部品の約束（項目 → 項目）と形が違うため。cli が直接呼び、枠に乗るのは取り込み後の係から
 
 ## 決めたこと
@@ -32,10 +32,11 @@
 
 ## 次の一歩
 
-1. K が v0.1 PR（v0.1-intake、#1）をレビューして merge
+1. K が intake 安全性修正の PR（#19 対応）をレビューして merge
 2. その後 v0.2（#2: detect）。枠に乗る最初の部品になる（ROUTES はまだ全部空のまま）
 
 ## 進め方の注意
 
-- 完成の定義: clone → branch → PR → merge の一周を K 自身の手で回すのが目的。merge を代行しない
+- 完成の定義: clone → branch → PR → merge の一周を K 自身の手で回すのが目的。merge を代行しない（K がその場で明示的に指示したときだけ例外）
+- **merge を促すのは CI が全部緑になってから**（2026-11-29 に K が決めたルール）。PR を出したら checks を見届け、緑を確認してから案内する
 - K への説明は結論から。設計の議論は issue のコメントに残す流儀になっている
