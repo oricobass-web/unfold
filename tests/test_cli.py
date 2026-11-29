@@ -15,7 +15,7 @@ def test_cliが一覧を表示してmanifestを書き出す(tmp_path, capsys):
     assert rc == 0
     out = capsys.readouterr().out
     assert "a.txt" in out
-    assert "不明" in out
+    assert "文書" in out  # v0.2: detect が枠経由で kind を書く
     saved = list(work.glob("*/manifest.txt"))  # 実行ごとの保存先の中にできる
     assert len(saved) == 1
     assert saved[0].read_text(encoding="utf-8") == out
