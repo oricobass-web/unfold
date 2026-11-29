@@ -1,16 +1,13 @@
 # 進捗ノート — 次の席へ
 
-最終更新: 2026-11-29（K と Claude のセッション）
+最終更新: 2026-11-29（K と Claude のセッション、その 2）
 
 ## いまの状態
 
 - リポジトリ作成済み（private）: https://github.com/oricobass-web/unfold
 - コードはまだ無い。CI とテストの骨組みまで
-- PR #11（CI 設定）は **K の手で merge 済み**（2026-11-29）。完成の定義の branch → PR → merge を一周した
-- この progress.md を含む文書の変更一式は、ブランチ `docs-update` の PR で main 入りを待っている:
-  - `docs/filetypes.md` — 新規。形式ごとの危険機構の分類（detect と manifest の設計資料）
-  - `DESIGN.md` — 4 か所追記: detect の二段判定と食い違い記録、構成に docs/ 追加、隔離に「出力も信じない（render の制御文字処理）」「パーサの罠は扱う版で」、刻み表の v0.2 / v0.3 に反映
-  - `CLAUDE.md` — 読む順に docs/progress.md を追加
+- PR #11（CI 設定）、PR #14（文書更新）とも **K の手で merge 済み**（2026-11-29）。branch → PR → merge を二周した
+- 枠（pipeline.py）がブランチ `pipeline-frame` の PR で main 入りを待っている（issue #15）
 
 ## 決めたこと
 
@@ -18,6 +15,8 @@
 - コミットメッセージは日本語
 - v0.3 の render は入力由来の制御文字を可視化または除去する（端末エスケープ対策。DESIGN.md に明記済み）
 - detect は拡張子＋中身の頭の照合の二段。食い違いは manifest に書く
+- 開発単位: 枠（pipeline）＋部品。部品 = 項目 dict を受け取り札を足して返す関数。登録は部品が `@part("名前")` で自分から、組み合わせと順番は ROUTES 表が一手に持つ（K と合意。自動発見・設定ファイル化はしない）
+- 部品 1 個 = 1 ブランチ = 1 PR。枠だけ先に 1 PR（issue #15）
 
 ## issue の地図
 
@@ -29,11 +28,12 @@
 - #10: CI 設定（PR #11 で解決済み）
 - #12: 「動くはずだったもの」の欄（#7 から分割）
 - #13: 黙って隠させない: ネイティブ表示に出ない部位の一覧（#7 から分割）
+- #15: 枠（pipeline）: 部品の約束と連携表
 
 ## 次の一歩
 
-1. K が文書 PR（docs-update）をレビューして merge
-2. その後 v0.1（#1: cli + intake + tests 一本）に着手
+1. K が枠 PR（pipeline-frame、#15）をレビューして merge
+2. その後 v0.1（#1: cli + intake）。intake は最初の本物の部品になる
 
 ## 進め方の注意
 
