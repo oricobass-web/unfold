@@ -6,11 +6,8 @@ import sys
 import detect  # noqa: F401  部品の登録のために読む（自動発見はしない決めごと）
 import intake
 import pipeline
-
-
-def visible(s):
-    """表示できない文字（制御文字など）を \\uXXXX の形に可視化する。出力も信じない。"""
-    return "".join(ch if ch.isprintable() else "\\u{:04x}".format(ord(ch)) for ch in s)
+import unfold  # noqa: F401  同じく登録のため
+from render import visible  # noqa: F401  render も import され、部品が登録される
 
 
 def format_manifest(manifest, run_dir):
@@ -49,6 +46,10 @@ def main(argv=None):
         print(text, end="")
         with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # 写しと同じく排他的に新規作成
             f.write(text)
+        for item in manifest:
+            if "text" in item:
+                print()
+                print(item["text"], end="")
     except (FileNotFoundError, ValueError, FileExistsError) as e:
         print(f"unfold: {visible(str(e))}", file=sys.stderr)
         return 1

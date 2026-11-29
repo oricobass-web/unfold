@@ -30,6 +30,45 @@ def test_kindの札が無ければ不明として扱う():
     assert out["通った"] == ["x"]
 
 
+def test_kindが変わったら新しい列に乗り換える():
+    registry = {
+        "判定": lambda item: {**item, "kind": "文書"},
+        "分解": lambda item: {**item, "通った": item.get("通った", []) + ["分解"]},
+    }
+    routes = {"不明": ["判定"], "文書": ["分解"]}
+
+    out = pipeline.run({"kind": "不明"}, routes=routes, registry=registry)
+
+    assert out["kind"] == "文書"
+    assert out["通った"] == ["分解"]
+
+
+def test_乗り換えは列の途中でも起きて残りは呼ばれない():
+    registry = {
+        "a": lambda item: {**item, "kind": "文書"},
+        "b": lambda item: {**item, "bは通った": True},
+        "c": lambda item: {**item, "cは通った": True},
+    }
+    routes = {"不明": ["a", "b"], "文書": ["c"]}
+
+    out = pipeline.run({"kind": "不明"}, routes=routes, registry=registry)
+
+    assert "bは通った" not in out  # a で乗り換えたので b は呼ばれない
+    assert out["cは通った"] is True
+
+
+def test_kindを書き合ってもループしない():
+    registry = {
+        "a": lambda item: {**item, "kind": "B"},
+        "b": lambda item: {**item, "kind": "A"},
+    }
+    routes = {"A": ["a"], "B": ["b"]}
+
+    out = pipeline.run({"kind": "A"}, routes=routes, registry=registry)
+
+    assert out["kind"] == "A"  # A→B→A で、一度通った A には戻らず止まる
+
+
 def test_名前の重複登録は拒まれる():
     pipeline.part("試験用の重複名")(lambda item: item)
     try:
