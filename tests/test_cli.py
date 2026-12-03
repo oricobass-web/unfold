@@ -18,7 +18,9 @@ def test_cliが一覧を表示してmanifestを書き出す(tmp_path, capsys):
     assert "文書" in out  # v0.2: detect が枠経由で kind を書く
     saved = list(work.glob("*/manifest.txt"))  # 実行ごとの保存先の中にできる
     assert len(saved) == 1
-    assert saved[0].read_text(encoding="utf-8") == out
+    assert out.startswith(saved[0].read_text(encoding="utf-8"))  # 一覧の後に分解結果が続く
+    assert "の分解" in out  # v0.3: 文書は分解結果まで出る
+    assert len(list(work.glob("*/001.text.txt"))) == 1
 
 
 def test_制御文字入りの名前は可視化される():

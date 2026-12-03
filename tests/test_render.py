@@ -1,0 +1,40 @@
+"""表示（render）の試験。"""
+
+from pathlib import Path
+
+import render
+
+
+def _item(tmp_path, parts):
+    copy = tmp_path / "001.md"
+    copy.write_text("dummy", encoding="utf-8")
+    return {"source": str(tmp_path / "a.md"), "copy": str(copy), "kind": "文書", "note": "", "parts": parts}
+
+
+def test_行番号つきの素のtextになり写しの隣に書き出される(tmp_path):
+    item = _item(tmp_path, [
+        {"type": "見出し", "level": 2, "line": 1, "text": "題", "chars": 1},
+        {"type": "文", "line": 3, "text": "本文。", "chars": 3},
+    ])
+
+    out = render.to_text(item)
+
+    assert "L   1 見出し2: 題" in out["text"]
+    assert "L   3 文: 本文。" in out["text"]
+    saved = Path(out["text_file"])
+    assert saved.name == "001.text.txt"
+    assert saved.read_text(encoding="utf-8") == out["text"]
+
+
+def test_部品の中の制御文字は可視化される(tmp_path):
+    item = _item(tmp_path, [{"type": "文", "line": 1, "text": "a\x1b[31m悪", "chars": 7}])
+
+    out = render.to_text(item)
+
+    assert "\x1b" not in out["text"]
+    assert "\\u001b" in out["text"]
+
+
+def test_分解されていない項目は素通し(tmp_path):
+    item = {"source": "a.bin", "copy": str(tmp_path / "001"), "kind": "不明", "note": ""}
+    assert render.to_text(item) == item
