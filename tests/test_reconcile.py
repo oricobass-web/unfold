@@ -88,6 +88,19 @@ def test_何も落ちていなければ落としたものは改行だけ(tmp_pat
     assert out["reconciled"] is True
 
 
+def test_落としたものの一覧は上限で畳まれる(tmp_path):
+    content = " a\n" * (reconcile.MAX_DROPPED + 200)  # 行頭の空白一つ＝落とし物一つ
+
+    out = reconcile.check(_doc_item(tmp_path, "a.txt", content.encode("utf-8")))
+
+    dropped = out["dropped"]
+    assert len(dropped) == reconcile.MAX_DROPPED + 1  # 上限＋「省略」のまとめ一件
+    summary = dropped[-1]
+    assert summary["type"] == "省略"
+    assert summary["chars"] == 201  # 畳んだ分の合計文字数（黙って消さない）
+    assert "201 件" in summary["text"]
+
+
 def test_分解されていない項目は素通し(tmp_path):
     item = {"source": "a.bin", "copy": str(tmp_path / "x"), "kind": "不明", "notes": []}
     assert reconcile.check(item) == item

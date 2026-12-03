@@ -24,6 +24,23 @@ def test_cliが一覧を表示してmanifestを書き出す(tmp_path, capsys):
     assert len(list(work.glob("*/001.text.txt"))) == 1
 
 
+def test_失敗した項目があると開かない案内が出る(tmp_path, capsys, monkeypatch):
+    import pipeline
+
+    src = tmp_path / "a.md"
+    src.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(
+        cli.worker, "run_apart", lambda item, timeout=None: pipeline.note(item, "未完", "時間切れ")
+    )
+
+    rc = cli.main([str(src), "--work", str(tmp_path / "w")])
+
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "[失敗] 未完" in out
+    assert "ネイティブのアプリで開かないこと" in out
+
+
 def test_制御文字入りの名前は可視化される():
     assert cli.visible("a\x1b[31mb") == "a\\u001b[31mb"
 
