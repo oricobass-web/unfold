@@ -14,11 +14,13 @@
 - copy:   写しの絶対パス
 - bytes:  写しの大きさ
 - kind:   種類。ここでは全部「不明」。v0.2 の detect が書き換える
-- note:   特記。上限を超えたファイルは写すだけで分解しないので「大きすぎる」と書く
+- notes:  注記の列（pipeline の閉じた語彙）。上限超えは「大きすぎる」を付けて分解しない
 """
 
 import time
 from pathlib import Path
+
+import pipeline
 
 MAX_BYTES = 10_000_000  # これを超えるファイルは写すだけで分解しない
 MAX_SUFFIX = 16  # 写しの名前に引き継ぐ拡張子の長さの上限（ドット込み）
@@ -97,13 +99,14 @@ def take(src, work_dir="work", max_bytes=MAX_BYTES):
             size = _copy_new(path, copy_to)
         except FileExistsError:
             raise FileExistsError(f"写し先が既にある。中止する: {copy_to}")
-        manifest.append(
-            {
-                "source": str(path),
-                "copy": str(copy_to),
-                "bytes": size,
-                "kind": "不明",
-                "note": "大きすぎる" if size > max_bytes else "",
-            }
-        )
+        item = {
+            "source": str(path),
+            "copy": str(copy_to),
+            "bytes": size,
+            "kind": "不明",
+            "notes": [],
+        }
+        if size > max_bytes:
+            item = pipeline.note(item, "大きすぎる", f"{size} bytes")
+        manifest.append(item)
     return manifest, run_dir

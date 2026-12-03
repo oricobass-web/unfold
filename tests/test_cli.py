@@ -19,6 +19,7 @@ def test_cliが一覧を表示してmanifestを書き出す(tmp_path, capsys):
     saved = list(work.glob("*/manifest.txt"))  # 実行ごとの保存先の中にできる
     assert len(saved) == 1
     assert out.startswith(saved[0].read_text(encoding="utf-8"))  # 一覧の後に分解結果が続く
+    assert "\\\\" not in out  # パスは / 表示にして二重バックスラッシュを出さない
     assert "の分解" in out  # v0.3: 文書は分解結果まで出る
     assert len(list(work.glob("*/001.text.txt"))) == 1
 

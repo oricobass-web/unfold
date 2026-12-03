@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from pathlib import Path
 
 import detect  # noqa: F401  部品の登録のために読む（自動発見はしない決めごと）
 import intake
@@ -11,16 +12,30 @@ import unfold  # noqa: F401  同じく登録のため
 from render import visible  # noqa: F401  render も import され、部品が登録される
 
 
+def _notes_text(item):
+    """注記を重い順に一行へ整える。畳んだ分は件数と合計文字数で出す。"""
+    pieces = []
+    for n in pipeline.sorted_notes(item):
+        level = pipeline.NOTE_TYPES.get(n["type"], "警告")
+        pieces.append(f"[{level}] {n['type']}" + (f": {n['text']}" if n["text"] else ""))
+    for level, o in item.get("notes_overflow", {}).items():
+        pieces.append(f"[{level}] ほか {o['count']} 件（計 {o['chars']} 文字）")
+    return "; ".join(pieces)
+
+
 def format_manifest(manifest, run_dir):
     """manifest を一覧の text に整える。"""
+    # パスは / 区切りで表示する。Windows のファイル名に \ は使えないので曖昧にならず、
+    # visible() の \ エスケープ（#25）でパスが二重バックスラッシュだらけになるのを避ける
     lines = [
         f"# unfold manifest（{len(manifest)} 件）",
-        f"# 写し先: {visible(str(run_dir))}",
+        f"# 写し先: {visible(Path(run_dir).as_posix())}",
     ]
     for i, item in enumerate(manifest, start=1):
-        note = f"  [{item['note']}]" if item["note"] else ""
+        notes = _notes_text(item)
+        note = f"  <{visible(notes)}>" if notes else ""
         lines.append(
-            f"{i:03d}  {item['kind']}  {item['bytes']:>10} bytes{note}  {visible(item['source'])}"
+            f"{i:03d}  {item['kind']}  {item['bytes']:>10} bytes{note}  {visible(Path(item['source']).as_posix())}"
         )
     return "\n".join(lines) + "\n"
 
