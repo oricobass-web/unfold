@@ -58,12 +58,14 @@ def scan(item):
     mismatch = ""
     if magic_name:
         kind = "不明"
-        mismatch = f"食い違い: 中身の頭は {magic_name}"
+        mismatch = f"中身の頭は {magic_name}"
         if by_ext != "不明":
             mismatch += f"（拡張子は {by_ext} と言っている）"
     elif by_ext in ("文書", "コード") and _looks_binary(head):
         kind = "不明"
-        mismatch = f"食い違い: 拡張子は {by_ext} だが中身はバイナリらしい"
+        mismatch = f"拡張子は {by_ext} だが中身はバイナリらしい"
 
-    notes = [n for n in (item.get("note", ""), mismatch) if n]
-    return {**item, "kind": kind, "note": "; ".join(notes)}
+    out = {**item, "kind": kind}
+    if mismatch:
+        out = pipeline.note(out, "食い違い", mismatch)
+    return out

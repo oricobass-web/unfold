@@ -69,6 +69,27 @@ def test_kindを書き合ってもループしない():
     assert out["kind"] == "A"  # A→B→A で、一度通った A には戻らず止まる
 
 
+def test_語彙に無い注記は拒まれる():
+    with pytest.raises(ValueError):
+        pipeline.note({"notes": []}, "勝手な新語")
+
+
+def test_注記は重い順に並ぶ():
+    item = pipeline.note({"notes": []}, "食い違い", "警告級")
+    item = pipeline.note(item, "未完", "失敗級")
+
+    assert [n["type"] for n in pipeline.sorted_notes(item)] == ["未完", "食い違い"]
+
+
+def test_注記は階層ごとの上限で畳まれる():
+    item = {"notes": []}
+    for i in range(pipeline.MAX_NOTES_PER_LEVEL + 5):
+        item = pipeline.note(item, "食い違い", "x")
+
+    assert len(item["notes"]) == pipeline.MAX_NOTES_PER_LEVEL
+    assert item["notes_overflow"]["警告"] == {"count": 5, "chars": 5}
+
+
 def test_名前の重複登録は拒まれる():
     pipeline.part("試験用の重複名")(lambda item: item)
     try:

@@ -5,10 +5,16 @@ from pathlib import Path
 import unfold
 
 
-def _item(tmp_path, name, content: bytes, note=""):
+def _item(tmp_path, name, content: bytes, notes=None):
     copy = tmp_path / "001"
     copy.write_bytes(content)
-    return {"source": str(tmp_path / name), "copy": str(copy), "bytes": len(content), "kind": "文書", "note": note}
+    return {
+        "source": str(tmp_path / name),
+        "copy": str(copy),
+        "bytes": len(content),
+        "kind": "文書",
+        "notes": notes or [],
+    }
 
 
 def test_mdは見出しと文に分かれ行番号が元と合う(tmp_path):
@@ -39,7 +45,9 @@ def test_札には文字数が付く(tmp_path):
 
 
 def test_大きすぎる項目は分解しない(tmp_path):
-    out = unfold.parse(_item(tmp_path, "a.txt", b"x" * 10, note="大きすぎる"))
+    out = unfold.parse(
+        _item(tmp_path, "a.txt", b"x" * 10, notes=[{"type": "大きすぎる", "text": ""}])
+    )
     assert "parts" not in out
 
 

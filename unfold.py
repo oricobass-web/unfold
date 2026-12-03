@@ -34,7 +34,7 @@ def _sentences(line):
 @pipeline.part("unfold")
 def parse(item):
     """写しを読んで部品（parts の札）に分解する。大きすぎる項目は分解しない。"""
-    if "大きすぎる" in item.get("note", ""):
+    if pipeline.has_note(item, "大きすぎる"):
         return item  # 写すだけで分解しない（v0.1 からの決めごと）
 
     raw = Path(item["copy"]).read_bytes()

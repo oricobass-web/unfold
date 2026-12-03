@@ -9,7 +9,7 @@ import unfold
 def _doc_item(tmp_path, name, content: bytes):
     copy = tmp_path / "001"
     copy.write_bytes(content)
-    item = {"source": str(tmp_path / name), "copy": str(copy), "bytes": len(content), "kind": "文書", "note": ""}
+    item = {"source": str(tmp_path / name), "copy": str(copy), "bytes": len(content), "kind": "文書", "notes": []}
     return unfold.parse(item)
 
 
@@ -75,7 +75,9 @@ def test_分解が中身を変えていたら不一致として報告する(tmp_
     out = reconcile.check(item)
 
     assert out["reconciled"] is False
-    assert "照合不一致" in out["note"]
+    import pipeline
+
+    assert pipeline.has_note(out, "照合不一致")
     assert any(d["type"] == "不一致" for d in out["dropped"])
 
 
@@ -87,5 +89,5 @@ def test_何も落ちていなければ落としたものは改行だけ(tmp_pat
 
 
 def test_分解されていない項目は素通し(tmp_path):
-    item = {"source": "a.bin", "copy": str(tmp_path / "x"), "kind": "不明", "note": ""}
+    item = {"source": "a.bin", "copy": str(tmp_path / "x"), "kind": "不明", "notes": []}
     assert reconcile.check(item) == item

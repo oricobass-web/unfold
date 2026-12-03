@@ -17,7 +17,7 @@ def test_取り込んだファイルが一覧に載る(tmp_path):
     item = manifest[0]
     assert item["source"] == str(src.resolve())
     assert item["kind"] == "不明"
-    assert item["note"] == ""
+    assert item["notes"] == []
     assert Path(item["copy"]).parent == run_dir
 
 
@@ -50,7 +50,7 @@ def test_大きすぎるファイルは写すが札が付く(tmp_path):
     manifest, _ = intake.take(src, tmp_path / "work", max_bytes=10)
 
     item = manifest[0]
-    assert item["note"] == "大きすぎる"
+    assert [n["type"] for n in item["notes"]] == ["大きすぎる"]
     assert Path(item["copy"]).exists()  # 写しは作る（分解しないだけ）
 
 
@@ -147,7 +147,7 @@ def test_bytesと大きすぎる札は写した結果から確定する(tmp_path
 
     item = manifest[0]
     assert item["bytes"] == Path(item["copy"]).stat().st_size  # 写し自身の大きさ
-    assert item["note"] == "大きすぎる"
+    assert [n["type"] for n in item["notes"]] == ["大きすぎる"]
 
 
 def test_写しの名前は連番と拡張子だけで長い名前でも写せる(tmp_path):

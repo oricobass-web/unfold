@@ -12,6 +12,51 @@
 
 REGISTRY = {}
 
+NOTE_LEVELS = ("失敗", "警告", "観察")
+
+NOTE_TYPES = {
+    # 注記の閉じた語彙: type → 階層。部品が付けてよい注記はこの表にある語彙だけ。
+    # 勝手な新語を増やさない（増やすときはこの表に一行足す＝差分が見える）
+    "未完": "失敗",
+    "照合不一致": "失敗",
+    "食い違い": "警告",
+    "大きすぎる": "警告",
+}
+
+MAX_NOTES_PER_LEVEL = 100  # 1 項目・1 階層あたりの注記の上限。超えた分は件数と文字数だけ数える
+
+
+def note(item, type_, text=""):
+    """項目に注記を足して返す。語彙に無い type は拒む。上限を超えた分は畳んで数える。"""
+    if type_ not in NOTE_TYPES:
+        raise ValueError(f"注記の語彙に無い: {type_}")
+    level = NOTE_TYPES[type_]
+    notes = list(item.get("notes", []))
+    kept = sum(1 for n in notes if NOTE_TYPES.get(n["type"], "警告") == level)
+    if kept >= MAX_NOTES_PER_LEVEL:
+        overflow = dict(item.get("notes_overflow", {}))
+        o = dict(overflow.get(level, {"count": 0, "chars": 0}))
+        o["count"] += 1
+        o["chars"] += len(text)
+        overflow[level] = o
+        return {**item, "notes_overflow": overflow}
+    notes.append({"type": type_, "text": text})
+    return {**item, "notes": notes}
+
+
+def has_note(item, type_):
+    """項目がその種類の注記を持っているか。"""
+    return any(n["type"] == type_ for n in item.get("notes", []))
+
+
+def sorted_notes(item):
+    """注記を重い順（失敗 → 警告 → 観察）に並べて返す。"""
+    order = {lv: i for i, lv in enumerate(NOTE_LEVELS)}
+    return sorted(
+        item.get("notes", []),
+        key=lambda n: order.get(NOTE_TYPES.get(n["type"], "警告"), 1),
+    )
+
 ROUTES = {
     # 種類（kind の値） → 通す部品の名前の列。部品が増えたらここに足す
     # 取り込み直後はすべて「不明」なので、detect は不明の列に居る。

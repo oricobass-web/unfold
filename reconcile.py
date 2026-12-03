@@ -94,5 +94,7 @@ def check(item):
                 {"type": _classify(run), "line": lineno, "col": col0 + 1, "chars": len(run), "text": run}
             )
 
-    notes = [n for n in (item.get("note", ""), "照合不一致" if mismatch else "") if n]
-    return {**item, "dropped": dropped, "reconciled": not mismatch, "note": "; ".join(notes)}
+    out = {**item, "dropped": dropped, "reconciled": not mismatch}
+    if mismatch:
+        out = pipeline.note(out, "照合不一致", "組み直しが元の行と合わない行がある")
+    return out
