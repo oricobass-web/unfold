@@ -35,6 +35,14 @@ def test_部品の中の制御文字は可視化される(tmp_path):
     assert "\\u001b" in out["text"]
 
 
+def test_エスケープ記号自体もエスケープされ偽装と本物が区別できる():
+    fake = render.visible("\\u001b")  # 最初から文字として書かれた偽装
+    real = render.visible("\x1b")  # 本物の制御文字
+    assert real == "\\u001b"
+    assert fake == "\\\\u001b"
+    assert fake != real
+
+
 def test_分解されていない項目は素通し(tmp_path):
     item = {"source": "a.bin", "copy": str(tmp_path / "001"), "kind": "不明", "note": ""}
     assert render.to_text(item) == item

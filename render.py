@@ -10,8 +10,20 @@ import pipeline
 
 
 def visible(s):
-    """表示できない文字（制御文字など）を \\uXXXX の形に可視化する。"""
-    return "".join(ch if ch.isprintable() else "\\u{:04x}".format(ord(ch)) for ch in s)
+    """表示できない文字（制御文字など）を \\uXXXX の形に可視化する。
+
+    エスケープに使う記号 \\ 自体も \\\\ にする。こうしないと、最初から文字として
+    「\\u001b」と書かれた偽装が、本物の制御文字を無害化した表示と見分けられない（#25）。
+    """
+    out = []
+    for ch in s:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch.isprintable():
+            out.append(ch)
+        else:
+            out.append("\\u{:04x}".format(ord(ch)))
+    return "".join(out)
 
 
 @pipeline.part("render")
