@@ -6,6 +6,7 @@ import sys
 import detect  # noqa: F401  部品の登録のために読む（自動発見はしない決めごと）
 import intake
 import pipeline
+import reconcile  # noqa: F401  同じく登録のため
 import unfold  # noqa: F401  同じく登録のため
 from render import visible  # noqa: F401  render も import され、部品が登録される
 

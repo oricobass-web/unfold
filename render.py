@@ -26,6 +26,17 @@ def to_text(item):
     for p in parts:
         label = f"見出し{p['level']}" if p["type"] == "見出し" else p["type"]
         lines.append(f"L{p['line']:>4} {label}: {visible(p['text'])}")
+
+    dropped = item.get("dropped")
+    if dropped is not None:
+        verdict = "一致" if item.get("reconciled") else "不一致あり"
+        total = sum(d["chars"] for d in dropped)
+        lines.append(f"照合: {verdict}。落としたもの {len(dropped)} 件・{total} 文字:")
+        for d in dropped:
+            place = "全体" if d["line"] == 0 else f"L{d['line']:>4} C{d['col']:>3}"
+            shown = f" {visible(d['text'])}" if d["text"] else ""
+            lines.append(f"{place} {d['type']}:{shown}（{d['chars']} 文字）")
+
     text = "\n".join(lines) + "\n"
 
     copy = Path(item["copy"])
