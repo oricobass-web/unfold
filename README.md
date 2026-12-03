@@ -32,4 +32,4 @@ python cli.py <ファイル or ディレクトリ>
 
 ## ライセンス
 
-未定（`LICENSE` を参照）。
+MIT（`LICENSE` を参照）。
