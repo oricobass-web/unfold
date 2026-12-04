@@ -90,6 +90,20 @@ def test_注記は階層ごとの上限で畳まれる():
     assert item["notes_overflow"]["警告"] == {"count": 5, "chars": 5}
 
 
+def test_観察の注記は行と量の場を持てる():
+    item = pipeline.note({"notes": []}, "リンク", "https://x", line=5, chars=60)
+    assert item["notes"][0] == {"type": "リンク", "text": "https://x", "line": 5, "chars": 60}
+
+
+def test_畳むときの文字数は抜粋ではなく量で数える():
+    item = {"notes": []}
+    for _ in range(pipeline.MAX_NOTES_PER_LEVEL):
+        item = pipeline.note(item, "リンク", "x", chars=1)
+    item = pipeline.note(item, "リンク", "頭だけ", chars=100)
+
+    assert item["notes_overflow"]["観察"] == {"count": 1, "chars": 100}
+
+
 def test_名前の重複登録は拒まれる():
     pipeline.part("試験用の重複名")(lambda item: item)
     try:

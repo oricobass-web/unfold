@@ -41,6 +41,19 @@ def test_失敗した項目があると開かない案内が出る(tmp_path, cap
     assert "ネイティブのアプリで開かないこと" in out
 
 
+def test_一覧の注記は階層ごとの上限で畳まれる():
+    import pipeline
+
+    item = {"kind": "文書", "notes": [], "bytes": 1, "source": "a.md"}
+    for i in range(cli.MANIFEST_MAX_PER_LEVEL + 2):
+        item = pipeline.note(item, "リンク", f"u{i}", line=i + 1, chars=10)
+
+    text = cli._notes_text(item)
+
+    assert text.count("[観察] リンク") == cli.MANIFEST_MAX_PER_LEVEL
+    assert "[観察] ほか 2 件（計 20 文字）" in text
+
+
 def test_制御文字入りの名前は可視化される():
     assert cli.visible("a\x1b[31mb") == "a\\u001b[31mb"
 

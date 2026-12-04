@@ -9,13 +9,47 @@ detect が「文書」と言った項目だけが枠経由でここに来る。�
 - line:  元の行番号（1 始まり）
 - text:  素の文字
 - chars: 文字数
+
+あわせて、ネイティブで開いたら動いたはずの仕組み（script、埋め込み、外部参照、リンク）を
+パターン照合だけで拾い、観察の注記にする（#12。実行も評価もしない）。
 """
 
+import re
 from pathlib import Path
 
 import pipeline
 
 SENTENCE_ENDS = "。．！？!?"
+
+# 活性のパターン。危険な順に並べ、先に当たった範囲と重なる後続の当たりは数えない
+# （例: リンクの中の javascript: はスクリプト 1 件であって、リンクとの 2 件ではない）
+ACTIVE_PATTERNS = [
+    ("スクリプト", re.compile(r"<script\b[^>]*", re.IGNORECASE)),
+    ("スクリプト", re.compile(r"javascript:[^\s)\"']*", re.IGNORECASE)),
+    ("埋め込み", re.compile(r"<(?:iframe|object|embed)\b[^>]*", re.IGNORECASE)),
+    ("外部参照", re.compile(r"!\[[^\]]*\]\([^)]*\)")),
+    ("外部参照", re.compile(r"<img\b[^>]*", re.IGNORECASE)),
+    ("リンク", re.compile(r"\[[^\]]*\]\([^)]*\)")),
+    ("リンク", re.compile(r"<a\b[^>]*", re.IGNORECASE)),
+    ("リンク", re.compile(r"https?://[^\s)\]>\"']+", re.IGNORECASE)),
+]
+
+HEAD_CHARS = 40  # 抜粋は頭の数文字だけ。量は chars の札が持つ
+
+
+def _actives(line):
+    """一行から活性の当たりを (type, 位置, 長さ, 抜粋) で返す。重なりは危険な側だけ数える。"""
+    claimed = []
+    out = []
+    for type_, pattern in ACTIVE_PATTERNS:
+        for m in pattern.finditer(line):
+            s, e = m.span()
+            if any(s < ce and cs < e for cs, ce in claimed):
+                continue
+            claimed.append((s, e))
+            out.append((type_, s, e - s, m.group(0)[:HEAD_CHARS]))
+    out.sort(key=lambda a: a[1])  # 表示は出現順
+    return out
 
 
 def _sentences(line):
@@ -44,6 +78,8 @@ def parse(item):
 
     parts = []
     for lineno, line in enumerate(text.splitlines(), start=1):
+        for type_, _, length, head in _actives(line):
+            item = pipeline.note(item, type_, head, line=lineno, chars=length)
         stripped = line.strip()
         if not stripped:
             continue

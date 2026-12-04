@@ -21,13 +21,26 @@ NOTE_TYPES = {
     "照合不一致": "失敗",
     "食い違い": "警告",
     "大きすぎる": "警告",
+    # 観察 = 実行せずに見て取った事実。#12（活性系）と #28（鑑定系）が同じ四つ組
+    # （type・line・chars・text=頭の抜粋）で使う
+    "スクリプト": "観察",
+    "埋め込み": "観察",
+    "外部参照": "観察",
+    "リンク": "観察",
 }
+
+# 観察のうち「ネイティブで開いたら動いたはずのもの」（活性系、#12）。render が欄に集める
+ACTIVE_TYPES = ("スクリプト", "埋め込み", "外部参照", "リンク")
 
 MAX_NOTES_PER_LEVEL = 100  # 1 項目・1 階層あたりの注記の上限。超えた分は件数と文字数だけ数える
 
 
-def note(item, type_, text=""):
-    """項目に注記を足して返す。語彙に無い type は拒む。上限を超えた分は畳んで数える。"""
+def note(item, type_, text="", line=None, chars=None):
+    """項目に注記を足して返す。語彙に無い type は拒む。上限を超えた分は畳んで数える。
+
+    line / chars は観察の四つ組（何を・どこ・量・抜粋）の構造化された場。
+    text は人向けの文、観察では頭の抜粋。量は chars が持ち、無ければ text の長さで数える。
+    """
     if type_ not in NOTE_TYPES:
         raise ValueError(f"注記の語彙に無い: {type_}")
     level = NOTE_TYPES[type_]
@@ -37,10 +50,15 @@ def note(item, type_, text=""):
         overflow = dict(item.get("notes_overflow", {}))
         o = dict(overflow.get(level, {"count": 0, "chars": 0}))
         o["count"] += 1
-        o["chars"] += len(text)
+        o["chars"] += len(text) if chars is None else chars
         overflow[level] = o
         return {**item, "notes_overflow": overflow}
-    notes.append({"type": type_, "text": text})
+    record = {"type": type_, "text": text}
+    if line is not None:
+        record["line"] = line
+    if chars is not None:
+        record["chars"] = chars
+    notes.append(record)
     return {**item, "notes": notes}
 
 
