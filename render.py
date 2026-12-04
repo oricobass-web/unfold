@@ -50,6 +50,21 @@ def to_text(item):
             shown = f" {visible(text_)}" if text_ else ""
             lines.append(f"{place} {d['type']}:{shown}（{d['chars']} 文字）")
 
+    # 動くはずだったもの（#12）: 活性系の観察注記を欄に集める。無くても欄は出す（黙って消さない）
+    acts = [n for n in item.get("notes", []) if n["type"] in pipeline.ACTIVE_TYPES]
+    folded = item.get("notes_overflow", {}).get("観察")
+    if acts or folded:
+        total = sum(n.get("chars", len(n["text"])) for n in acts)
+        lines.append(f"この文書をネイティブで開いたら動いたはずのもの: {len(acts)} 件・{total} 文字")
+        for n in acts:
+            chars_ = n.get("chars", len(n["text"]))
+            head = visible(n["text"]) + ("…" if chars_ > len(n["text"]) else "")  # 画面は頭だけ。量は chars が持つ
+            lines.append(f"L{n.get('line', 0):>4} {n['type']}: {head}（{chars_} 文字）")
+        if folded:
+            lines.append(f"ほか {folded['count']} 件（計 {folded['chars']} 文字）")
+    else:
+        lines.append("この文書をネイティブで開いたら動いたはずのもの: なし（パターン照合の範囲で）")
+
     text = "\n".join(lines) + "\n"
 
     copy = Path(item["copy"])

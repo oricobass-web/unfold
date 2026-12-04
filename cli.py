@@ -10,14 +10,32 @@ import worker
 from render import visible  # 表示の可視化だけ借りる。部品の登録は子プロセスの中で行う
 
 
+MANIFEST_MAX_PER_LEVEL = 3  # 一覧は一行の要約。階層ごとにここまで見せ、残りは件数と文字数に畳む
+
+
 def _notes_text(item):
-    """注記を重い順に一行へ整える。畳んだ分は件数と合計文字数で出す。"""
+    """注記を重い順に一行へ整える。一覧での表示は階層ごとの上限で畳み、
+    畳んだ分（保存時に畳まれた分も合わせて）は件数と合計文字数で出す。詳細はビュー側が持つ。"""
     pieces = []
+    shown = {}
+    folded = {}
     for n in pipeline.sorted_notes(item):
         level = pipeline.NOTE_TYPES.get(n["type"], "警告")
+        if shown.get(level, 0) >= MANIFEST_MAX_PER_LEVEL:
+            f = folded.setdefault(level, {"count": 0, "chars": 0})
+            f["count"] += 1
+            f["chars"] += n.get("chars", len(n["text"]))
+            continue
+        shown[level] = shown.get(level, 0) + 1
         pieces.append(f"[{level}] {n['type']}" + (f": {n['text']}" if n["text"] else ""))
     for level, o in item.get("notes_overflow", {}).items():
-        pieces.append(f"[{level}] ほか {o['count']} 件（計 {o['chars']} 文字）")
+        f = folded.setdefault(level, {"count": 0, "chars": 0})
+        f["count"] += o["count"]
+        f["chars"] += o["chars"]
+    for level in pipeline.NOTE_LEVELS:
+        if level in folded:
+            f = folded[level]
+            pieces.append(f"[{level}] ほか {f['count']} 件（計 {f['chars']} 文字）")
     return "; ".join(pieces)
 
 

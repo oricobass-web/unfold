@@ -55,6 +55,45 @@ def test_長い落とし物は頭だけ表示され全文は出さない(tmp_pat
     assert "（100 文字）" in out["text"]  # 量は必ず出る
 
 
+def test_動くはずだったものの欄が行と量と抜粋つきで出る(tmp_path):
+    item = _item(tmp_path, [])
+    item["notes"] = [
+        {"type": "スクリプト", "text": "<script src=\"evil.js\"", "line": 3, "chars": 22},
+        {"type": "リンク", "text": "[t](https://example.com/aaaaaaaaaaaaaaaa", "line": 5, "chars": 60},
+    ]
+
+    out = render.to_text(item)
+
+    assert "この文書をネイティブで開いたら動いたはずのもの: 2 件・82 文字" in out["text"]
+    assert "L   3 スクリプト: " in out["text"]
+    assert "…（60 文字）" in out["text"]  # 抜粋より長いものは … と全長が付く
+
+
+def test_動くはずだったものが無くても欄は出る(tmp_path):
+    out = render.to_text(_item(tmp_path, []))
+    assert "動いたはずのもの: なし（パターン照合の範囲で）" in out["text"]
+
+
+def test_畳まれた観察も件数と文字数は欄に出る(tmp_path):
+    item = _item(tmp_path, [])
+    item["notes"] = [{"type": "リンク", "text": "x", "line": 1, "chars": 1}]
+    item["notes_overflow"] = {"観察": {"count": 7, "chars": 420}}
+
+    out = render.to_text(item)
+
+    assert "ほか 7 件（計 420 文字）" in out["text"]
+
+
+def test_欄の抜粋の制御文字も可視化される(tmp_path):
+    item = _item(tmp_path, [])
+    item["notes"] = [{"type": "リンク", "text": "https://x/\x1b[31m", "line": 1, "chars": 14}]
+
+    out = render.to_text(item)
+
+    assert "\x1b" not in out["text"]
+    assert "\\u001b" in out["text"]
+
+
 def test_分解されていない項目は素通し(tmp_path):
     item = {"source": "a.bin", "copy": str(tmp_path / "001"), "kind": "不明", "notes": []}
     assert render.to_text(item) == item
