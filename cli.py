@@ -4,12 +4,10 @@ import argparse
 import sys
 from pathlib import Path
 
-import detect  # noqa: F401  部品の登録のために読む（自動発見はしない決めごと）
 import intake
 import pipeline
-import reconcile  # noqa: F401  同じく登録のため
-import unfold  # noqa: F401  同じく登録のため
-from render import visible  # noqa: F401  render も import され、部品が登録される
+import worker
+from render import visible  # 表示の可視化だけ借りる。部品の登録は子プロセスの中で行う
 
 
 def _notes_text(item):
@@ -31,12 +29,19 @@ def format_manifest(manifest, run_dir):
         f"# unfold manifest（{len(manifest)} 件）",
         f"# 写し先: {visible(Path(run_dir).as_posix())}",
     ]
+    failed = []
     for i, item in enumerate(manifest, start=1):
         notes = _notes_text(item)
         note = f"  <{visible(notes)}>" if notes else ""
         lines.append(
             f"{i:03d}  {item['kind']}  {item['bytes']:>10} bytes{note}  {visible(Path(item['source']).as_posix())}"
         )
+        if any(pipeline.NOTE_TYPES.get(n["type"]) == "失敗" for n in item.get("notes", [])):
+            failed.append(f"{i:03d}")
+    if failed:
+        # 守りの失敗が「じゃあ普通に開こう」の後押しにならないように、案内まで出す（#27）
+        lines.append(f"! 失敗した項目がある: {', '.join(failed)}")
+        lines.append("! 時間切れ・異常終了は意図的な細工の可能性がある。該当ファイルをネイティブのアプリで開かないこと")
     return "\n".join(lines) + "\n"
 
 
@@ -53,11 +58,17 @@ def main(argv=None):
         default=intake.MAX_BYTES,
         help=f"この大きさを超えるファイルは写すだけで分解しない（既定: {intake.MAX_BYTES}）",
     )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=worker.TIMEOUT_SECONDS,
+        help=f"1 ファイルの分解に許す秒数。超えたら「未完」（既定: {worker.TIMEOUT_SECONDS}）",
+    )
     args = parser.parse_args(argv)
 
     try:
         manifest, run_dir = intake.take(args.path, args.work, max_bytes=args.max_bytes)
-        manifest = [pipeline.run(item) for item in manifest]
+        manifest = [worker.run_apart(item, timeout=args.timeout) for item in manifest]
         text = format_manifest(manifest, run_dir)
         print(text, end="")
         with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # 写しと同じく排他的に新規作成

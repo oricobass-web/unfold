@@ -43,6 +43,18 @@ def test_エスケープ記号自体もエスケープされ偽装と本物が�
     assert fake != real
 
 
+def test_長い落とし物は頭だけ表示され全文は出さない(tmp_path):
+    item = _item(tmp_path, [])
+    item["dropped"] = [{"type": "空白", "line": 1, "col": 1, "chars": 100, "text": " " * 100}]
+    item["reconciled"] = True
+
+    out = render.to_text(item)
+
+    assert "…" in out["text"]
+    assert " " * 100 not in out["text"]
+    assert "（100 文字）" in out["text"]  # 量は必ず出る
+
+
 def test_分解されていない項目は素通し(tmp_path):
-    item = {"source": "a.bin", "copy": str(tmp_path / "001"), "kind": "不明", "note": ""}
+    item = {"source": "a.bin", "copy": str(tmp_path / "001"), "kind": "不明", "notes": []}
     assert render.to_text(item) == item

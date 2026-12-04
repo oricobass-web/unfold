@@ -46,7 +46,8 @@ def to_text(item):
         lines.append(f"照合: {verdict}。落としたもの {len(dropped)} 件・{total} 文字:")
         for d in dropped:
             place = "全体" if d["line"] == 0 else f"L{d['line']:>4} C{d['col']:>3}"
-            shown = f" {visible(d['text'])}" if d["text"] else ""
+            text_ = d["text"] if len(d["text"]) <= 20 else d["text"][:20] + "…"  # 画面は頭だけ。量は chars が持つ
+            shown = f" {visible(text_)}" if text_ else ""
             lines.append(f"{place} {d['type']}:{shown}（{d['chars']} 文字）")
 
     text = "\n".join(lines) + "\n"
