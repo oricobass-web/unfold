@@ -95,6 +95,17 @@ def test_観察の注記は行と量の場を持てる():
     assert item["notes"][0] == {"type": "リンク", "text": "https://x", "line": 5, "chars": 60}
 
 
+def test_一括のnote_manyは一件ずつと同じ結果になる():
+    records = [("リンク", "a", 1, 3), ("食い違い", "b", None, None), ("リンク", "c", 2, 4)]
+
+    many = pipeline.note_many({"notes": []}, iter(records))
+    one = {"notes": []}
+    for type_, text, line, chars in records:
+        one = pipeline.note(one, type_, text, line=line, chars=chars)
+
+    assert many == one
+
+
 def test_畳むときの文字数は抜粋ではなく量で数える():
     item = {"notes": []}
     for _ in range(pipeline.MAX_NOTES_PER_LEVEL):

@@ -36,30 +36,50 @@ MAX_NOTES_PER_LEVEL = 100  # 1 項目・1 階層あたりの注記の上限。�
 
 
 def note(item, type_, text="", line=None, chars=None):
-    """項目に注記を足して返す。語彙に無い type は拒む。上限を超えた分は畳んで数える。
+    """項目に注記を一件足して返す。語彙に無い type は拒む。上限を超えた分は畳んで数える。
 
     line / chars は観察の四つ組（何を・どこ・量・抜粋）の構造化された場。
     text は人向けの文、観察では頭の抜粋。量は chars が持ち、無ければ text の長さで数える。
     """
-    if type_ not in NOTE_TYPES:
-        raise ValueError(f"注記の語彙に無い: {type_}")
-    level = NOTE_TYPES[type_]
+    return note_many(item, [(type_, text, line, chars)])
+
+
+def note_many(item, records):
+    """記録の列（(type, text, line, chars) の並び）を一度に注記にして返す。
+
+    一件ずつ note() を呼ぶのと同じ結果になる。違いは走査の回数だけ:
+    既存の注記を数えるのは最初の一回で、以降は階層ごとの件数を持ち回るため、
+    量の攻撃（何万件もの観察）でも記録一件あたりの手間が増えない。
+    records は生成器でもよく、畳まれる分は貯め込まずに件数と文字数だけ数える。
+    """
     notes = list(item.get("notes", []))
-    kept = sum(1 for n in notes if NOTE_TYPES.get(n["type"], "警告") == level)
-    if kept >= MAX_NOTES_PER_LEVEL:
-        overflow = dict(item.get("notes_overflow", {}))
-        o = dict(overflow.get(level, {"count": 0, "chars": 0}))
-        o["count"] += 1
-        o["chars"] += len(text) if chars is None else chars
-        overflow[level] = o
-        return {**item, "notes_overflow": overflow}
-    record = {"type": type_, "text": text}
-    if line is not None:
-        record["line"] = line
-    if chars is not None:
-        record["chars"] = chars
-    notes.append(record)
-    return {**item, "notes": notes}
+    overflow = {level: dict(o) for level, o in item.get("notes_overflow", {}).items()}
+    kept = {}
+    for n in notes:
+        level = NOTE_TYPES.get(n["type"], "警告")
+        kept[level] = kept.get(level, 0) + 1
+
+    for type_, text, line, chars in records:
+        if type_ not in NOTE_TYPES:
+            raise ValueError(f"注記の語彙に無い: {type_}")
+        level = NOTE_TYPES[type_]
+        if kept.get(level, 0) >= MAX_NOTES_PER_LEVEL:
+            o = overflow.setdefault(level, {"count": 0, "chars": 0})
+            o["count"] += 1
+            o["chars"] += len(text) if chars is None else chars
+            continue
+        kept[level] = kept.get(level, 0) + 1
+        record = {"type": type_, "text": text}
+        if line is not None:
+            record["line"] = line
+        if chars is not None:
+            record["chars"] = chars
+        notes.append(record)
+
+    out = {**item, "notes": notes}
+    if overflow:
+        out["notes_overflow"] = overflow
+    return out
 
 
 def has_note(item, type_):
