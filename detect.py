@@ -25,6 +25,7 @@ MAGICS = [
 ]
 
 HEAD_BYTES = 512
+MAGIC_SHOWN = 8  # 不明の観察で見せる頭のバイト数
 
 
 def _kind_by_ext(name):
@@ -46,9 +47,23 @@ def _looks_binary(head):
     return control / len(head) > 0.05
 
 
+def _observe_unknown(out, head):
+    """「不明」に鑑定の観察を付ける。鑑定しきれなくても、受け取った人が次の行動
+    （捨てる・隔離して調べる・送り主に聞く）を選べる材料は必ず出す（#28）。"""
+    suffix = Path(out["source"]).suffix.lower()
+    out = pipeline.note(out, "拡張子", suffix if suffix else "（なし）")
+    if head:
+        shown = head[:MAGIC_SHOWN]
+        out = pipeline.note(out, "マジックバイト", " ".join(f"{b:02x}" for b in shown), chars=len(shown))
+        feel = "バイナリらしい" if _looks_binary(head) else "文字らしい"
+    else:
+        feel = "空（0 バイト）"
+    return pipeline.note(out, "バイナリらしさ", feel)
+
+
 @pipeline.part("detect")
 def scan(item):
-    """kind を判定して札を書く。食い違いは note に残す。"""
+    """kind を判定して札を書く。食い違いは note に残し、不明には観察を添える。"""
     by_ext = _kind_by_ext(item["source"])
     head = Path(item["copy"]).read_bytes()[:HEAD_BYTES]
 
@@ -68,4 +83,6 @@ def scan(item):
     out = {**item, "kind": kind}
     if mismatch:
         out = pipeline.note(out, "食い違い", mismatch)
+    if kind == "不明":
+        out = _observe_unknown(out, head)
     return out
