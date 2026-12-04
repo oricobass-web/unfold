@@ -38,18 +38,33 @@ HEAD_CHARS = 40  # 抜粋は頭の数文字だけ。量は chars の札が持つ
 
 
 def _actives(line):
-    """一行から活性の当たりを (type, 位置, 長さ, 抜粋) で返す。重なりは危険な側だけ数える。"""
-    claimed = []
-    out = []
+    """一行から活性の当たりを (type, 位置, 長さ, 抜粋) で返す。重なりは危険な側だけ数える。
+
+    選ばれた区間は互いに素で開始位置順に保ち、各パターンの当たり（finditer も開始位置順）
+    とは同じ向きに歩いて突き合わせる。当たりごとに全区間を見直す形（二乗）にはしない:
+    リンクを何万個も並べた一行で時間切れになる（レビュー指摘 F1）。
+    """
+    selected = []  # (位置, 終わり, type, 抜粋)。開始位置順・互いに素
     for type_, pattern in ACTIVE_PATTERNS:
+        picked = []
+        i = 0
         for m in pattern.finditer(line):
             s, e = m.span()
-            if any(s < ce and cs < e for cs, ce in claimed):
-                continue
-            claimed.append((s, e))
-            out.append((type_, s, e - s, m.group(0)[:HEAD_CHARS]))
-    out.sort(key=lambda a: a[1])  # 表示は出現順
-    return out
+            while i < len(selected) and selected[i][1] <= s:
+                i += 1
+            if i < len(selected) and selected[i][0] < e:
+                continue  # 先に選ばれた（より危険な）当たりと重なる
+            picked.append((s, e, type_, m.group(0)[:HEAD_CHARS]))
+        if picked:
+            selected = sorted(selected + picked)
+    return [(type_, s, e - s, head) for s, e, type_, head in selected]
+
+
+def _active_records(text):
+    """全行の活性を (type, 抜粋, 行, 量) の順に生む。note_many に渡す生成器。"""
+    for lineno, line in enumerate(text.splitlines(), start=1):
+        for type_, _, length, head in _actives(line):
+            yield (type_, head, lineno, length)
 
 
 def _sentences(line):
@@ -76,10 +91,10 @@ def parse(item):
     text = raw.decode("utf-8-sig", errors="replace")
     is_md = Path(item["source"]).suffix.lower() == ".md"
 
+    item = pipeline.note_many(item, _active_records(text))
+
     parts = []
     for lineno, line in enumerate(text.splitlines(), start=1):
-        for type_, _, length, head in _actives(line):
-            item = pipeline.note(item, type_, head, line=lineno, chars=length)
         stripped = line.strip()
         if not stripped:
             continue

@@ -94,6 +94,23 @@ def test_リンクの中の素のURLは二重に数えない(tmp_path):
     assert [n["type"] for n in out["notes"]] == ["リンク"]
 
 
+def test_リンクを何万個並べても時間内に畳んで数える(tmp_path):
+    import time
+
+    import pipeline
+
+    md = "[t](x)" * 40000 + "\n"  # 240KB・1 行。レビュー指摘 F1 の再現（修正前は約 10 秒で時間切れ）
+    start = time.monotonic()
+    out = unfold.parse(_item(tmp_path, "a.txt", md.encode("utf-8")))
+    elapsed = time.monotonic() - start
+
+    assert elapsed < 5
+    assert len(out["notes"]) == pipeline.MAX_NOTES_PER_LEVEL  # 保持は上限まで
+    o = out["notes_overflow"]["観察"]
+    assert o["count"] == 40000 - pipeline.MAX_NOTES_PER_LEVEL  # 畳んだ分も件数と
+    assert o["chars"] == (40000 - pipeline.MAX_NOTES_PER_LEVEL) * len("[t](x)")  # 文字数は必ず出る
+
+
 def test_抜粋は頭だけで全文は注記に入らない(tmp_path):
     url = "https://example.com/" + "a" * 100
     out = unfold.parse(_item(tmp_path, "a.txt", url.encode("utf-8")))
