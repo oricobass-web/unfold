@@ -22,6 +22,7 @@ _RESET = "\x1b[0m"
 
 _LABEL_STYLES = {"スクリプト": _RED, "埋め込み": _RED, "外部参照": _YELLOW, "リンク": _CYAN}
 _LABEL_STYLES.update({t: _MAGENTA for t in pipeline.HIDDEN_TYPES})  # 隠れた部位（#13）は紫
+_LABEL_STYLES.update({t: _YELLOW for t in pipeline.UNCLEAR_TYPES})  # 見分けられないもの（#13）は黄
 
 # render が書く一件一行の形: 場所（L 行 [C 桁]／全体）、種類、中身
 _ROW = re.compile(r"(L *\d+(?: C *\d+)?|全体) ([^:\s]+):(.*)", re.DOTALL)
@@ -162,6 +163,28 @@ def hidden_lines(item):
     return lines
 
 
+def unclear_lines(item):
+    """見た目では見分けられないもの（#13）の欄を、可視化済みの行の列（見出し行＋一件一行）で返す。
+
+    読めないバイト・紛らわしい空白・文字種の観察注記を集める。無くても欄は出す（黙って消さない）。
+    量の単位が種類で違う（置換文字の数、空白の個数、語の長さ、字の個数）ので、見出しは件数だけ。
+    場所を持たない注記（文書全体の文字種）は「全体」と出す。
+    """
+    found = [n for n in item.get("notes", []) if n["type"] in pipeline.UNCLEAR_TYPES]
+    folded = pipeline.folded(item, pipeline.UNCLEAR_TYPES)
+    if not (found or folded):
+        return ["見た目では見分けられないもの: なし（パターン照合の範囲で）"]
+    lines = [f"見た目では見分けられないもの: {len(found) + (folded['count'] if folded else 0)} 件"]
+    for n in found:
+        place = f"L{n['line']:>4}" if "line" in n else "全体"
+        lines.append(f"{place} {n['type']}: {visible(n['text'])}（{n.get('chars', len(n['text']))} 文字）")
+    for type_ in pipeline.UNCLEAR_TYPES:
+        f = pipeline.folded(item, (type_,))
+        if f:
+            lines.append(f"ほか {type_} {f['count']} 件（計 {f['chars']} 文字）")
+    return lines
+
+
 @pipeline.part("render")
 def to_text(item):
     """parts を行番号つきの素の text に整え、写しの隣（<連番>.text.txt）に書き出す。"""
@@ -177,8 +200,9 @@ def to_text(item):
     lines += dropped_lines(item)
     lines += active_lines(item)
     lines += hidden_lines(item)
+    lines += unclear_lines(item)
 
-    text = "\n".join(lines) + "\n"
+    text ="\n".join(lines) + "\n"
 
     copy = Path(item["copy"])
     out_path = copy.parent / f"{copy.stem}.text.txt"

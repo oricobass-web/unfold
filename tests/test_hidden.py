@@ -183,6 +183,7 @@ def test_見つからなくても欄は出る():
 
 def test_textにもビューにも欄が出る(tmp_path):
     import reconcile
+    import unclear
     import view
 
     item = _item(tmp_path, "a.md", "# 題\n本文\u200b。<!-- 隠した -->\n")
@@ -192,4 +193,4 @@ def test_textにもビューにも欄が出る(tmp_path):
     assert "L   2 見えない文字: U+200B（1 文字）" in out["text"]
     html_ = (tmp_path / "001.view.html").read_text(encoding="utf-8")
     assert "L   2 コメント: &lt;!-- 隠した --&gt;（12 文字）" in html_
-    assert reconcile and view  # 部品の登録のための import
+    assert reconcile and unclear and view  # 部品の登録のための import
