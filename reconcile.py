@@ -15,6 +15,32 @@ import pipeline
 
 MAX_DROPPED = 1000  # 1 項目あたりの一覧の上限。超えた分は件数と文字数に畳む（#26）
 
+# str.splitlines() が行を切る区切りの全種類。分解（unfold）も照合もこれで行を数えるので、
+# ここに無い区切りで切られた行があると、その区切りは黙って消える（#33）。
+# CRLF は 2 文字で 1 つの区切り。表示名は端末に出すので ASCII のみにする
+SEPARATORS = {
+    "\n": "LF",
+    "\r\n": "CRLF",
+    "\r": "CR",
+    "\x0b": "VT",
+    "\x0c": "FF",
+    "\x1c": "FS",
+    "\x1d": "GS",
+    "\x1e": "RS",
+    "\x85": "NEL",
+    " ": "U+2028",
+    " ": "U+2029",
+}
+
+
+def _split_ending(kept):
+    """keepends=True で切った一行を (中身, 区切り) に分ける。最終行など区切りが無ければ ""。"""
+    if kept.endswith("\r\n"):
+        return kept[:-2], "\r\n"
+    if kept and kept[-1] in SEPARATORS:
+        return kept[:-1], kept[-1]
+    return kept, ""
+
 
 def _rebuild(part):
     """部品ひとつを元の形に戻す。"""
@@ -74,11 +100,23 @@ def check(item):
     if raw.startswith(b"\xef\xbb\xbf"):
         _add({"type": "BOM", "line": 1, "col": 1, "chars": 1, "text": "﻿"})
 
-    crlf = text.count("\r\n")
-    lf = text.count("\n") - crlf
-    if lf or crlf:
+    # 行の切り方は unfold と同じ splitlines。区切りは捨てずに種類ごとに数える（#33）
+    split = [_split_ending(kept) for kept in text.splitlines(keepends=True)]
+    endings = {}
+    for _, sep in split:
+        if sep:
+            endings[sep] = endings.get(sep, 0) + 1
+    if endings:
+        # LF と CRLF は 0 件でも書く（従来の表示のまま）。ほかは現れた種類だけ足す
+        shown = ["\n", "\r\n"] + [sep for sep in SEPARATORS if sep in endings and sep not in ("\n", "\r\n")]
         _add(
-            {"type": "改行", "line": 0, "col": 0, "chars": lf + 2 * crlf, "text": f"LF×{lf} CRLF×{crlf}"}
+            {
+                "type": "改行",
+                "line": 0,
+                "col": 0,
+                "chars": sum(len(sep) * n for sep, n in endings.items()),
+                "text": " ".join(f"{SEPARATORS[sep]}×{endings.get(sep, 0)}" for sep in shown),
+            }
         )
 
     by_line = {}
@@ -86,8 +124,9 @@ def check(item):
         by_line.setdefault(p["line"], []).append(p)
 
     mismatch = False
-    for lineno, line in enumerate(text.splitlines(), start=1):
-        rebuilt = "".join(_rebuild(p) for p in by_line.get(lineno, []))
+    kept_chars = 0  # 部品として残った文字数（組み直した形で数える）
+    for lineno, (line, _) in enumerate(split, start=1):
+        rebuilt = "".join(_rebuild(p) for p in by_line.pop(lineno, []))
         if not rebuilt:
             if not line:
                 _add({"type": "空行", "line": lineno, "col": 1, "chars": 0, "text": ""})
@@ -103,17 +142,34 @@ def check(item):
                 {"type": "不一致", "line": lineno, "col": 1, "chars": len(line), "text": line}
             )
             continue
+        kept_chars += len(rebuilt)
         for col0, run in drops:
             _add(
                 {"type": _classify(run), "line": lineno, "col": col0 + 1, "chars": len(run), "text": run}
             )
+
+    # 元に無い行を指す部品は、どの行とも突き合わされない。黙って通さない
+    stray = bool(by_line)
+
+    # 総量の検算: 部品に残った文字数＋落としたものの文字数＝元の文字数。
+    # 行ごとの照合が見ない所（区切りなど）で文字が消えても、ここで合わなくなる（#33）。
+    # 不一致の行は元の行まるごとを落としたものに載せているので、同じ式で数えられる
+    original_chars = len(text) + (1 if raw.startswith(b"\xef\xbb\xbf") else 0)
+    dropped_chars = sum(d["chars"] for d in dropped) + over_chars
+    unaccounted = original_chars - kept_chars - dropped_chars
 
     if over_count:
         dropped.append(
             {"type": "省略", "line": 0, "col": 0, "chars": over_chars, "text": f"ほか {over_count} 件"}
         )
 
-    out = {**item, "dropped": dropped, "reconciled": not mismatch}
+    out = {**item, "dropped": dropped, "reconciled": not (mismatch or stray or unaccounted)}
     if mismatch:
         out = pipeline.note(out, "照合不一致", "組み直しが元の行と合わない行がある")
+    if stray:
+        out = pipeline.note(out, "照合不一致", "元に無い行を指す部品がある")
+    if unaccounted:
+        out = pipeline.note(
+            out, "照合不一致", f"文字数が合わない（行方の分からない文字: {unaccounted}）"
+        )
     return out
