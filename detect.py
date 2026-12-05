@@ -28,6 +28,13 @@ HEAD_BYTES = 512
 MAGIC_SHOWN = 8  # 不明の観察で見せる頭のバイト数
 
 
+def _read_head(copy):
+    """写しの頭だけを読む。全量を読んでから切らない: 「大きすぎる」の札が付いた項目も
+    種類の判定には来るので、ここで全量を確保すると大きさの上限が効かなくなる（#34）。"""
+    with open(copy, "rb") as f:
+        return f.read(HEAD_BYTES)
+
+
 def _kind_by_ext(name):
     suffix = Path(name).suffix.lower()
     if suffix in DOC_EXTS:
@@ -65,7 +72,7 @@ def _observe_unknown(out, head):
 def scan(item):
     """kind を判定して札を書く。食い違いは note に残し、不明には観察を添える。"""
     by_ext = _kind_by_ext(item["source"])
-    head = Path(item["copy"]).read_bytes()[:HEAD_BYTES]
+    head = _read_head(item["copy"])
 
     magic_name = next((name for magic, name in MAGICS if head.startswith(magic)), None)
 

@@ -102,3 +102,43 @@ def test_枠経由でも不明の列からdetectが呼ばれる(tmp_path):
 def test_空のファイルは拡張子の言い分どおり(tmp_path):
     out = detect.scan(_item(tmp_path, "a.txt", b""))
     assert out["kind"] == "文書"
+
+
+def test_判定は写しの頭だけを読む(tmp_path, monkeypatch):
+    # #34: 全量を読んでから 512 バイトに切っていた。大きい写しでも読む量は頭だけにする
+    import pathlib
+
+    item = _item(tmp_path, "big.txt", b"a" * (2 * 1024 * 1024))
+
+    asked = []
+    real_open = open
+
+    class Spy:
+        def __init__(self, f):
+            self.f = f
+
+        def read(self, n=-1):
+            asked.append(n)
+            return self.f.read(n)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.f.close()
+
+    def no_full_read(self):
+        raise AssertionError("写しを全量で読んでいる")
+
+    monkeypatch.setattr(detect, "open", lambda path, mode: Spy(real_open(path, mode)), raising=False)
+    monkeypatch.setattr(pathlib.Path, "read_bytes", no_full_read)
+
+    out = detect.scan(item)
+
+    assert out["kind"] == "文書"
+    assert asked == [detect.HEAD_BYTES]
+
+
+def test_頭より短い写しや空の写しでも判定できる(tmp_path):
+    assert detect.scan(_item(tmp_path, "a.txt", b"hi"))["kind"] == "文書"
+    assert detect.scan(_item(tmp_path, "b.bin", b""))["kind"] == "不明"
