@@ -33,6 +33,10 @@ def visible(s):
     エスケープに使う記号 \\ 自体も \\\\ にする。こうしないと、最初から文字として
     「\\u001b」と書かれた偽装が、本物の制御文字を無害化した表示と見分けられない（#25）。
     """
+    if s.isprintable() and "\\" not in s:
+        # 変える所が無い文字列はそのまま返す。判定は組み込みが一気にやるので、一文字ずつ
+        # 回すより桁違いに軽い（9.6MB の一行で 0.8 秒 → 0.01 秒）
+        return s
     out = []
     for ch in s:
         if ch == "\\":
@@ -62,7 +66,8 @@ def decorate(text):
     out = []
     in_parts = True  # 部品の並びの中か（照合の欄から先は False）
     for line in text.split("\n"):
-        line = "".join(ch if ch.isprintable() else "\\u{:04x}".format(ord(ch)) for ch in line)
+        if not line.isprintable():  # 普通は可視化済みで、変える所が無い（その判定は組み込みが一気にやる）
+            line = "".join(ch if ch.isprintable() else "\\u{:04x}".format(ord(ch)) for ch in line)
         m = _ROW.fullmatch(line)
         if m:
             place, label, body = m.groups()
