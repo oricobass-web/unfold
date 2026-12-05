@@ -105,10 +105,10 @@ def test_リンクを何万個並べても時間内に畳んで数える(tmp_pat
     elapsed = time.monotonic() - start
 
     assert elapsed < 5
-    assert len(out["notes"]) == pipeline.MAX_NOTES_PER_LEVEL  # 保持は上限まで
+    assert len(out["notes"]) == pipeline.MAX_NOTES_PER_TYPE  # 保持は上限まで
     o = out["notes_overflow"]["観察"]
-    assert o["count"] == 40000 - pipeline.MAX_NOTES_PER_LEVEL  # 畳んだ分も件数と
-    assert o["chars"] == (40000 - pipeline.MAX_NOTES_PER_LEVEL) * len("[t](x)")  # 文字数は必ず出る
+    assert o["count"] == 40000 - pipeline.MAX_NOTES_PER_TYPE  # 畳んだ分も件数と
+    assert o["chars"] == (40000 - pipeline.MAX_NOTES_PER_TYPE) * len("[t](x)")  # 文字数は必ず出る
 
 
 def test_閉じ括弧の無い書き出しを何万個並べても時間内に終わる(tmp_path):

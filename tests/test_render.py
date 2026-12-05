@@ -78,7 +78,12 @@ def test_動くはずだったものが無くても欄は出る(tmp_path):
 def test_畳まれた観察も件数と文字数は欄に出る(tmp_path):
     item = _item(tmp_path, [])
     item["notes"] = [{"type": "リンク", "text": "x", "line": 1, "chars": 1}]
-    item["notes_overflow"] = {"観察": {"count": 7, "chars": 420}}
+    item["notes_overflow"] = {"観察": {"count": 9, "chars": 500}}
+    # 欄が数えるのは自分の種類のぶんだけ。同じ階層の他の種類（ここでは見えない文字 2 件）は混ぜない
+    item["notes_overflow_types"] = {
+        "リンク": {"count": 7, "chars": 420},
+        "見えない文字": {"count": 2, "chars": 80},
+    }
 
     out = render.to_text(item)
 
@@ -102,7 +107,7 @@ def test_分解されていない項目は素通し(tmp_path):
 
 # --- 端末の装飾（#7 段階 1） ---
 
-_OURS = re.compile(r"\x1b\[(?:0|1|2|31|33|36|1;31)m")  # render が書いてよいエスケープの全部
+_OURS = re.compile(r"\x1b\[(?:0|1|2|31|33|35|36|1;31)m")  # render が書いてよいエスケープの全部
 
 
 def _decorated(tmp_path, parts, **extra):
@@ -175,9 +180,12 @@ def test_動くはずだったものは種類ごとの色で不一致は赤で�
             {"type": "スクリプト", "text": "<script", "line": 3, "chars": 7},
             {"type": "外部参照", "text": "![図](x)", "line": 4, "chars": 7},
             {"type": "リンク", "text": "https://example.com/", "line": 5, "chars": 20},
+            {"type": "見えない文字", "text": "U+202E", "line": 6, "chars": 1},
         ],
     )
 
+    assert "\x1b[1mネイティブ表示では見えないもの: 1 件・1 文字" in shown
+    assert "\x1b[35m見えない文字\x1b[0m: U+202E" in shown  # 隠れた部位（#13）は紫
     assert "\x1b[1;31m照合: 不一致あり" in shown
     assert "\x1b[31m不一致\x1b[0m:" in shown
     assert "\x1b[31mスクリプト\x1b[0m: <script" in shown

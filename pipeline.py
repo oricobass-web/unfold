@@ -31,12 +31,22 @@ NOTE_TYPES = {
     "拡張子": "観察",
     "マジックバイト": "観察",
     "バイナリらしさ": "観察",
+    # 隠れた部位（#13）: ファイルの中に在るのに、ネイティブ表示には出ないもの
+    "見えない文字": "観察",
+    "見えない行区切り": "観察",
+    "コメント": "観察",
 }
 
 # 観察のうち「ネイティブで開いたら動いたはずのもの」（活性系、#12）。render が欄に集める
 ACTIVE_TYPES = ("スクリプト", "埋め込み", "外部参照", "リンク")
 
-MAX_NOTES_PER_LEVEL = 100  # 1 項目・1 階層あたりの注記の上限。超えた分は件数と文字数だけ数える
+# 観察のうち「ネイティブ表示では見えないもの」（#13）。render が欄に集める
+HIDDEN_TYPES = ("見えない文字", "見えない行区切り", "コメント")
+
+# 1 項目・1 種類あたりの注記の上限。超えた分は件数と文字数だけ数える。
+# 枠を階層ではなく種類ごとに持つのは、埋もれを防ぐため: 階層で一つの枠だと、
+# リンクを上限まで並べるだけで、その後ろの見えない文字の場所が畳まれて消える（#13）
+MAX_NOTES_PER_TYPE = 100
 
 
 def note(item, type_, text="", line=None, chars=None):
@@ -52,27 +62,32 @@ def note_many(item, records):
     """記録の列（(type, text, line, chars) の並び）を一度に注記にして返す。
 
     一件ずつ note() を呼ぶのと同じ結果になる。違いは走査の回数だけ:
-    既存の注記を数えるのは最初の一回で、以降は階層ごとの件数を持ち回るため、
+    既存の注記を数えるのは最初の一回で、以降は種類ごとの件数を持ち回るため、
     量の攻撃（何万件もの観察）でも記録一件あたりの手間が増えない。
     records は生成器でもよく、畳まれる分は貯め込まずに件数と文字数だけ数える。
+    畳んだ分は階層ごと（notes_overflow）と種類ごと（notes_overflow_types）の両方に数える。
     """
     notes = list(item.get("notes", []))
     overflow = {level: dict(o) for level, o in item.get("notes_overflow", {}).items()}
+    by_type = {t: dict(o) for t, o in item.get("notes_overflow_types", {}).items()}
     kept = {}
     for n in notes:
-        level = NOTE_TYPES.get(n["type"], "警告")
-        kept[level] = kept.get(level, 0) + 1
+        kept[n["type"]] = kept.get(n["type"], 0) + 1
 
     for type_, text, line, chars in records:
         if type_ not in NOTE_TYPES:
             raise ValueError(f"注記の語彙に無い: {type_}")
         level = NOTE_TYPES[type_]
-        if kept.get(level, 0) >= MAX_NOTES_PER_LEVEL:
-            o = overflow.setdefault(level, {"count": 0, "chars": 0})
-            o["count"] += 1
-            o["chars"] += len(text) if chars is None else chars
+        if kept.get(type_, 0) >= MAX_NOTES_PER_TYPE:
+            amount = len(text) if chars is None else chars
+            for o in (
+                overflow.setdefault(level, {"count": 0, "chars": 0}),
+                by_type.setdefault(type_, {"count": 0, "chars": 0}),
+            ):
+                o["count"] += 1
+                o["chars"] += amount
             continue
-        kept[level] = kept.get(level, 0) + 1
+        kept[type_] = kept.get(type_, 0) + 1
         record = {"type": type_, "text": text}
         if line is not None:
             record["line"] = line
@@ -83,7 +98,41 @@ def note_many(item, records):
     out = {**item, "notes": notes}
     if overflow:
         out["notes_overflow"] = overflow
+        out["notes_overflow_types"] = by_type
     return out
+
+
+def note_folded(item, type_, count, chars):
+    """数え終えた「畳む分」（count 件・計 chars 文字）を、注記を作らずに数だけ足して返す。
+
+    量の攻撃への口: 何百万件もの当たりを一件ずつ note_many に通すと、それだけで時間切れになる。
+    上限を超えると分かっている分は、部品の側で数えてからここに渡す。
+    枠がまだ空いている種類には使えない（見せられるものを、数だけにして隠させない）。
+    """
+    if type_ not in NOTE_TYPES:
+        raise ValueError(f"注記の語彙に無い: {type_}")
+    if count <= 0:
+        return item
+    if sum(1 for n in item.get("notes", []) if n["type"] == type_) < MAX_NOTES_PER_TYPE:
+        raise ValueError(f"枠が空いているのに畳もうとした: {type_}")
+    overflow = {level: dict(o) for level, o in item.get("notes_overflow", {}).items()}
+    by_type = {t: dict(o) for t, o in item.get("notes_overflow_types", {}).items()}
+    for o in (
+        overflow.setdefault(NOTE_TYPES[type_], {"count": 0, "chars": 0}),
+        by_type.setdefault(type_, {"count": 0, "chars": 0}),
+    ):
+        o["count"] += count
+        o["chars"] += chars
+    return {**item, "notes_overflow": overflow, "notes_overflow_types": by_type}
+
+
+def folded(item, types):
+    """畳まれた注記のうち、指定の種類のぶんを {"count", "chars"} で返す。無ければ None。"""
+    by_type = item.get("notes_overflow_types", {})
+    hit = [by_type[t] for t in types if t in by_type]
+    if not hit:
+        return None
+    return {"count": sum(o["count"] for o in hit), "chars": sum(o["chars"] for o in hit)}
 
 
 def has_note(item, type_):
@@ -103,7 +152,7 @@ ROUTES = {
     # 種類（kind の値） → 通す部品の名前の列。部品が増えたらここに足す
     # 取り込み直後はすべて「不明」なので、detect は不明の列に居る。
     # detect が「文書」と書き換えたら、run() がその場で文書の列に乗り換える
-    "文書": ["unfold", "reconcile", "render", "view"],
+    "文書": ["unfold", "hidden", "reconcile", "render", "view"],
     "コード": [],
     "不明": ["detect"],
     "未対応": [],
