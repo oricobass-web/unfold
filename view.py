@@ -20,7 +20,7 @@ import html
 from pathlib import Path
 
 import pipeline
-from render import active_lines, dropped_lines, hidden_lines, visible  # 文面と可視化を借りる
+from render import active_lines, dropped_lines, hidden_lines, unclear_lines, visible  # 文面と可視化を借りる
 
 MAX_LEVEL = 6  # 見出しの深さの見た目はここまで。元の深さは文字（見出し N）で必ず出す
 
@@ -100,6 +100,7 @@ def build(item):
     doc += _section(dropped_lines(item))
     doc += _section(active_lines(item))
     doc += _section(hidden_lines(item))
+    doc += _section(unclear_lines(item))
     doc += ["</body>", "</html>"]
     return "\n".join(doc) + "\n"
 
