@@ -133,6 +133,9 @@ def active_lines(item):
     return lines
 
 
+_HEAD_ONLY = ("コメント", "フロントマター", "参照定義", "隠す指定", "タグの属性")
+
+
 def hidden_lines(item):
     """ネイティブ表示では見えないもの（#13）の欄を、可視化済みの行の列（見出し行＋一件一行）で返す。
 
@@ -148,8 +151,9 @@ def hidden_lines(item):
     lines = [f"ネイティブ表示では見えないもの: {count} 件・{total} 文字"]
     for n in hids:
         chars_ = n.get("chars", len(n["text"]))
-        # コメントは頭だけ（量は chars が持つ）。見えない文字と行区切りの抜粋は符号の名前で、それ自体が全部
-        more = "…" if n["type"] == "コメント" and chars_ > len(n["text"]) else ""
+        # 写しの文字をそのまま抜粋する種類は頭だけ（量は chars が持つ）。見えない文字・行区切り・
+        # 文字参照の抜粋は hidden が組み立てた形で、それ自体が全部
+        more = "…" if n["type"] in _HEAD_ONLY and chars_ > len(n["text"]) else ""
         lines.append(f"L{n.get('line', 0):>4} {n['type']}: {visible(n['text'])}{more}（{chars_} 文字）")
     for type_ in pipeline.HIDDEN_TYPES:
         f = pipeline.folded(item, (type_,))
