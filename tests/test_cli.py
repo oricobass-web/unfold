@@ -44,6 +44,18 @@ def test_colorは画面だけを装飾し保存するファイルは素のまま
         assert "\x1b" not in p.read_text(encoding="utf-8")
 
 
+def test_timeoutは省けば大きさ任せで指定すれば固定(tmp_path, monkeypatch):
+    src = tmp_path / "a.md"
+    src.write_text("x", encoding="utf-8")
+    seen = []
+    monkeypatch.setattr(cli.worker, "run_apart", lambda item, timeout=None: seen.append(timeout) or item)
+
+    assert cli.main([str(src), "--work", str(tmp_path / "w1")]) == 0
+    assert cli.main([str(src), "--work", str(tmp_path / "w2"), "--timeout", "3"]) == 0
+
+    assert seen == [None, 3.0]
+
+
 def test_失敗した項目があると開かない案内が出る(tmp_path, capsys, monkeypatch):
     import pipeline
 

@@ -79,8 +79,12 @@ def main(argv=None):
     parser.add_argument(
         "--timeout",
         type=float,
-        default=worker.TIMEOUT_SECONDS,
-        help=f"1 ファイルの分解に許す秒数。超えたら「未完」（既定: {worker.TIMEOUT_SECONDS}）",
+        default=None,
+        help=(
+            "1 ファイルの分解に許す秒数を固定する。超えたら「未完」"
+            f"（既定: 大きさに応じて {worker.TIMEOUT_SECONDS} 秒 + 1MB あたり {worker.TIMEOUT_PER_MB} 秒、"
+            f"最大 {worker.TIMEOUT_MAX_SECONDS} 秒）"
+        ),
     )
     parser.add_argument(
         "--color",
