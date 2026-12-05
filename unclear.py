@@ -66,7 +66,14 @@ LABELS = {
 # 他の文字種と隣り合うのが普通の文字種。「文字種の混在」では、字の続きを切るものとして扱う
 EAST_ASIAN = frozenset(["漢字", "ひらがな", "カタカナ", "ハングル", "半角カナ", "IDEOGRAPHIC", "BOPOMOFO", "KANGXI", "YI"])
 
-RARE = 1000  # この個数までの文字種は、最初に出てくる行を調べる
+# 「文字種の混在」を探すときの、文字種の記号（_mixed を参照）。空白より後ろの符号を順に使う
+_SYMBOL_BASE = 0x100
+_S = "[^ ]"  # 記号（空白以外）
+# 語の頭（前が記号でない所）から: 同じ記号の続き、その次に別の記号、あとは語の終わりまで。
+# 語の頭に限るのは、切り替わりの無い長い語の途中から何度も探し直させないため
+_SWITCH = re.compile(rf"(?<!{_S})({_S})\1*(?!\1){_S}+")
+
+RARE = 1000# この個数までの文字種は、最初に出てくる行を調べる
 HEAD_BYTES = 16
 HEAD_CODES = 4
 HEAD_LINES = 3
@@ -185,30 +192,32 @@ def _mixed_head(word, labels):
     return f"{word[:HEAD_WORD]}{more}（{'・'.join(parts)}）"
 
 
-def _mixed(text, kinds):
+def _mixed(text, counts, kinds):
     """文字種の混在の (記録の列, 畳む件数, 畳む文字数)。"""
     # 字（数字は除く）のうち、漢字・かな・ハングル以外。これが二種類以上無ければ、混在は起きない
-    classes = {}
+    labels = {}
     for label, chars in kinds.items():
-        letters = [c for c in chars if unicodedata.category(c)[0] == "L"]
-        if letters and label not in EAST_ASIAN:
-            classes[label] = "".join(map(re.escape, letters))
-    if len(classes) < 2:
+        if label not in EAST_ASIAN:
+            labels.update((c, label) for c in chars if unicodedata.category(c)[0] == "L")
+    order = sorted(set(labels.values()))
+    if len(order) < 2:
         return [], 0, 0
-    labels = {c: label for label, chars in kinds.items() if label in classes for c in chars}
-    word = "".join(classes.values())
-    # 語の頭（前が字でない所）から、文字種が切り替わる所（ある文字種の字の次が、別の文字種の字）を
-    # 含む一続き。語の頭に限るのは、切り替わりの無い長い語の途中から何度も探し直させないため
-    switch = "|".join(f"[{cls}](?![{cls}])" for cls in classes.values())
-    pattern = re.compile(f"(?<![{word}])[{word}]*?(?:{switch})(?=[{word}])[{word}]+")
+    # 文書を「文字種の記号の列」に写す: 字は文字種ごとに一つの記号、それ以外は全部空白。位置は
+    # 元の文書と一対一。文字種ごとの字の集まりを正規表現に並べて探すと、文字種が百を超える文書で
+    # 枝を一つずつ試すことになり、何分もかかる（量の攻撃の口になる）。記号にしておけば、
+    # 「同じ記号の続きの次に、別の記号が来る」を一つの形で探せる
+    symbol = {label: chr(_SYMBOL_BASE + i) for i, label in enumerate(order)}
+    table = {ord(c): symbol[labels[c]] if c in labels else " " for c in counts}
+    shape = text.translate(table)
 
     cap = pipeline.MAX_NOTES_PER_TYPE
     records, lines = [], _Lines(text)
-    for m in pattern.finditer(text):
-        records.append(("文字種の混在", _mixed_head(m.group(), labels), lines.at(m.start()), m.end() - m.start()))
+    for m in _SWITCH.finditer(shape):
+        word = text[m.start() : m.end()]
+        records.append(("文字種の混在", _mixed_head(word, labels), lines.at(m.start()), len(word)))
         if len(records) >= cap:
-            rest = text[m.end() :]
-            stripped, count = pattern.subn("", rest)
+            rest = shape[m.end() :]
+            stripped, count = _SWITCH.subn("", rest)
             return records, count, len(rest) - len(stripped)
     return records, 0, 0
 
@@ -225,7 +234,7 @@ def scan(raw):
 
     bad, bad_count, bad_chars = _bad_bytes(raw, text)
     scripts, kinds = _scripts(text, counts)
-    mixed, mixed_count, mixed_chars = _mixed(text, kinds)
+    mixed, mixed_count, mixed_chars = _mixed(text, counts, kinds)
     records = bad + _spaces(text, counts) + mixed
     records.sort(key=lambda r: r[2])  # 場所の在るものは行の順
     records += scripts  # 文字種は文書全体の話。少ない順のまま後ろに置く
