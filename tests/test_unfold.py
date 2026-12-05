@@ -111,6 +111,44 @@ def test_リンクを何万個並べても時間内に畳んで数える(tmp_pat
     assert o["chars"] == (40000 - pipeline.MAX_NOTES_PER_LEVEL) * len("[t](x)")  # 文字数は必ず出る
 
 
+def test_閉じ括弧の無い書き出しを何万個並べても時間内に終わる(tmp_path):
+    # レビュー指摘 F5（#40）の再現。どれも 240KB・1 行。修正前は 7〜31 秒かかり、
+    # 一番下の形は worker で「未完（時間切れ）」になっていた
+    import time
+
+    for line in ("[" * 240000, "[a](" * 60000, "![a](" * 48000):
+        start = time.monotonic()
+        out = unfold.parse(_item(tmp_path, "a.txt", (line + "\n").encode("utf-8")))
+        elapsed = time.monotonic() - start
+
+        assert elapsed < 5, line[:10]
+        assert out["notes"] == [], line[:10]  # 閉じていないので、リンクにも外部参照にも当たらない
+
+
+def test_リンクと画像の探し手は元の正規表現と同じ当たりを返す():
+    # 探し手は速さのための書き直しで、当たりは変えない約束（#40）。元の正規表現を仕様として突き合わせる
+    import random
+    import re
+
+    spec = {
+        "[": re.compile(r"\[[^\]]*\]\([^)]*\)"),
+        "![": re.compile(r"!\[[^\]]*\]\([^)]*\)"),
+    }
+    rng = random.Random(40)
+    for _ in range(20000):
+        line = "".join(rng.choice("[]()!ax ") for _ in range(rng.randint(0, 24)))
+        for opener, pattern in spec.items():
+            assert list(unfold._md_link(opener)(line)) == [m.span() for m in pattern.finditer(line)], (opener, line)
+
+
+def test_長い埋め込み画像も外部参照として量ごと載る(tmp_path):
+    # 当たりの長さに上限を付けると、data: の埋め込みが黙って一覧から消える。上限は付けない
+    md = "![図](data:image/png;base64," + "A" * 50000 + ")\n"
+    out = unfold.parse(_item(tmp_path, "a.md", md.encode("utf-8")))
+
+    assert [(n["type"], n["chars"]) for n in out["notes"]] == [("外部参照", len(md) - 1)]
+
+
 def test_抜粋は頭だけで全文は注記に入らない(tmp_path):
     url = "https://example.com/" + "a" * 100
     out = unfold.parse(_item(tmp_path, "a.txt", url.encode("utf-8")))
