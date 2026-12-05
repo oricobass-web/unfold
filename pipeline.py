@@ -103,7 +103,7 @@ ROUTES = {
     # 種類（kind の値） → 通す部品の名前の列。部品が増えたらここに足す
     # 取り込み直後はすべて「不明」なので、detect は不明の列に居る。
     # detect が「文書」と書き換えたら、run() がその場で文書の列に乗り換える
-    "文書": ["unfold", "reconcile", "render"],
+    "文書": ["unfold", "reconcile", "render", "view"],
     "コード": [],
     "不明": ["detect"],
     "未対応": [],

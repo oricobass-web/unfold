@@ -22,6 +22,9 @@ def test_cliが一覧を表示してmanifestを書き出す(tmp_path, capsys):
     assert "\\\\" not in out  # パスは / 表示にして二重バックスラッシュを出さない
     assert "の分解" in out  # v0.3: 文書は分解結果まで出る
     assert len(list(work.glob("*/001.text.txt"))) == 1
+    views = list(work.glob("*/001.view.html"))  # #7: 部品から組み直した HTML も写しの隣にできる
+    assert len(views) == 1
+    assert views[0].as_posix() in out  # 場所は画面に案内される
 
 
 def test_失敗した項目があると開かない案内が出る(tmp_path, capsys, monkeypatch):

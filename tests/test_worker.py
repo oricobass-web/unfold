@@ -33,6 +33,7 @@ def test_本物の子プロセスで文書が最後まで処理される(tmp_pat
     assert out["kind"] == "文書"
     assert "text" in out  # render まで通った
     assert Path(out["text_file"]).exists()
+    assert Path(out["view_file"]).exists()  # view（#7）まで通った
     assert "parts" not in out  # 中間生成物は返さない
 
 
