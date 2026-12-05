@@ -4,9 +4,25 @@
 表示できない文字（制御文字など）を必ず可視化してから出す。
 """
 
+import os
+import re
 from pathlib import Path
 
 import pipeline
+
+# 端末の装飾（#7 段階 1）に使うエスケープはこの表にあるものだけ。入力からは作らない
+_BOLD = "\x1b[1m"
+_DIM = "\x1b[2m"
+_RED = "\x1b[31m"
+_YELLOW = "\x1b[33m"
+_CYAN = "\x1b[36m"
+_BOLD_RED = "\x1b[1;31m"
+_RESET = "\x1b[0m"
+
+_ACTIVE_STYLES = {"スクリプト": _RED, "埋め込み": _RED, "外部参照": _YELLOW, "リンク": _CYAN}
+
+# render が書く一件一行の形: 場所（L 行 [C 桁]／全体）、種類、中身
+_ROW = re.compile(r"(L *\d+(?: C *\d+)?|全体) ([^:\s]+):(.*)", re.DOTALL)
 
 
 def visible(s):
@@ -24,6 +40,54 @@ def visible(s):
         else:
             out.append("\\u{:04x}".format(ord(ch)))
     return "".join(out)
+
+
+def _paint(style, s):
+    return f"{style}{s}{_RESET}" if s else s
+
+
+def decorate(text):
+    """to_text の素の text を、端末向けに装飾して返す（#7 段階 1）。画面に出すとき専用。
+
+    見出しを太字、行番号を薄く、動いたはずのものを種類ごとの色で描く。文字は足しも
+    引きもしない: 装飾を取り除けば元の text に戻る。
+    エスケープはここで生成する固定のものだけ。受け取った text に表示できない文字が
+    残っていたら（子の報告も信じない）、色を付ける前に \\uXXXX にして潰すので、
+    端末に届くエスケープは必ずこちらが書いたものになる。
+    どの行が何者かは行頭の書き出し（render が書く固定の形）だけで決める。入力由来の
+    文字は行の途中にしか現れないので、中身が見出しや欄のふりをしても装飾は奪えない。
+    """
+    out = []
+    in_parts = True  # 部品の並びの中か（照合の欄から先は False）
+    for line in text.split("\n"):
+        line = "".join(ch if ch.isprintable() else "\\u{:04x}".format(ord(ch)) for ch in line)
+        m = _ROW.fullmatch(line)
+        if m:
+            place, label, body = m.groups()
+            if in_parts and label.startswith("見出し"):
+                body = _paint(_BOLD, body)
+            elif not in_parts and label in _ACTIVE_STYLES:
+                label = _paint(_ACTIVE_STYLES[label], label)
+            elif not in_parts and label == "不一致":
+                label = _paint(_RED, label)
+            out.append(f"{_paint(_DIM, place)} {label}:{body}")
+        elif line.startswith("## "):
+            out.append(_paint(_BOLD, line))
+        elif line.startswith(("照合: ", "この文書をネイティブで開いたら")):
+            in_parts = False
+            out.append(_paint(_BOLD_RED if line.startswith("照合: 不一致あり") else _BOLD, line))
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
+def wants_color(mode, stream):
+    """装飾して出すか。always／never はそのまま。auto は端末に出すときだけで、NO_COLOR があれば出さない。"""
+    if mode == "always":
+        return True
+    if mode == "never":
+        return False
+    return stream.isatty() and "NO_COLOR" not in os.environ
 
 
 def dropped_lines(item):

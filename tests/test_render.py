@@ -1,5 +1,6 @@
 """表示（render）の試験。"""
 
+import re
 from pathlib import Path
 
 import render
@@ -97,3 +98,107 @@ def test_欄の抜粋の制御文字も可視化される(tmp_path):
 def test_分解されていない項目は素通し(tmp_path):
     item = {"source": "a.bin", "copy": str(tmp_path / "001"), "kind": "不明", "notes": []}
     assert render.to_text(item) == item
+
+
+# --- 端末の装飾（#7 段階 1） ---
+
+_OURS = re.compile(r"\x1b\[(?:0|1|2|31|33|36|1;31)m")  # render が書いてよいエスケープの全部
+
+
+def _decorated(tmp_path, parts, **extra):
+    item = _item(tmp_path, parts)
+    item.update(extra)
+    text = render.to_text(item)["text"]
+    return text, render.decorate(text)
+
+
+def test_装飾は見出しを太字にし取り除けば元のtextに戻る(tmp_path):
+    text, shown = _decorated(tmp_path, [
+        {"type": "見出し", "level": 2, "line": 1, "text": "題", "chars": 1},
+        {"type": "文", "line": 3, "text": "本文。", "chars": 3},
+    ])
+
+    assert "見出し2:\x1b[1m 題\x1b[0m" in shown
+    assert "文: 本文。" in shown  # 文は装飾しない
+    assert "\x1b[2mL   3\x1b[0m" in shown  # 行番号は薄く
+    assert _OURS.sub("", shown) == text  # 文字は足しも引きもしない
+
+
+def test_装飾に使うエスケープは固定のものだけで入力からは作られない(tmp_path):
+    nasty = "\x1b]52;c;ZXZpbA==\x07\x1b[2J\x1b[31m赤\x9b0m\x1b]8;;https://example.com\x1b\\"
+    text, shown = _decorated(
+        tmp_path,
+        [
+            {"type": "見出し", "level": 1, "line": 1, "text": nasty, "chars": len(nasty)},
+            {"type": "文", "line": 2, "text": nasty, "chars": len(nasty)},
+        ],
+        dropped=[{"type": "記号など", "line": 1, "col": 1, "chars": 5, "text": nasty[:18]}],
+        reconciled=False,
+        notes=[{"type": "スクリプト", "text": nasty[:40], "line": 1, "chars": len(nasty)}],
+    )
+
+    rest = _OURS.sub("", shown)
+    assert "\x1b" not in rest and "\x9b" not in rest and "\x07" not in rest
+    assert rest == text  # 入力の制御文字は可視化された文字のまま残っている
+    assert "\\u001b]52;c;" in rest
+
+
+def test_子が生の制御文字を返してきても装飾は潰してから出す():
+    lying = "## a.md の分解（1 部品）\nL   1 見出し1: \x1b]52;c;ZXZpbA==\x07題\x9b2J\n"
+
+    shown = render.decorate(lying)
+
+    rest = _OURS.sub("", shown)
+    assert "\x1b" not in rest and "\x9b" not in rest and "\x07" not in rest
+    assert "\\u001b]52;c;ZXZpbA==\\u0007題\\u009b2J" in rest
+
+
+def test_中身が見出しや欄のふりをしても装飾は奪えない(tmp_path):
+    _, shown = _decorated(tmp_path, [
+        {"type": "文", "line": 1, "text": "見出し1: にせの見出し", "chars": 11},
+        {"type": "文", "line": 2, "text": "照合: 不一致あり。", "chars": 10},
+        {"type": "文", "line": 3, "text": "スクリプト: にせの警告", "chars": 11},
+    ])
+
+    assert "\x1b[2mL   1\x1b[0m 文: 見出し1: にせの見出し" in shown  # 太字にならない
+    assert "\x1b[2mL   2\x1b[0m 文: 照合: 不一致あり。" in shown  # 赤い欄見出しにならない
+    assert "\x1b[31m" not in shown and "\x1b[1;31m" not in shown
+
+
+def test_動くはずだったものは種類ごとの色で不一致は赤で出る(tmp_path):
+    _, shown = _decorated(
+        tmp_path,
+        [],
+        dropped=[{"type": "不一致", "line": 4, "col": 1, "chars": 2, "text": "ab"}],
+        reconciled=False,
+        notes=[
+            {"type": "スクリプト", "text": "<script", "line": 3, "chars": 7},
+            {"type": "外部参照", "text": "![図](x)", "line": 4, "chars": 7},
+            {"type": "リンク", "text": "https://example.com/", "line": 5, "chars": 20},
+        ],
+    )
+
+    assert "\x1b[1;31m照合: 不一致あり" in shown
+    assert "\x1b[31m不一致\x1b[0m:" in shown
+    assert "\x1b[31mスクリプト\x1b[0m: <script" in shown
+    assert "\x1b[33m外部参照\x1b[0m:" in shown
+    assert "\x1b[36mリンク\x1b[0m:" in shown
+    assert "\x1b[1mこの文書をネイティブで開いたら動いたはずのもの: 3 件" in shown
+
+
+class _Stream:
+    def __init__(self, tty):
+        self._tty = tty
+
+    def isatty(self):
+        return self._tty
+
+
+def test_装飾するのは端末に出すときだけでNO_COLORに従う(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert render.wants_color("auto", _Stream(True))
+    assert not render.wants_color("auto", _Stream(False))  # ファイルやパイプには素のまま
+    assert render.wants_color("always", _Stream(False))
+    assert not render.wants_color("never", _Stream(True))
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert not render.wants_color("auto", _Stream(True))
