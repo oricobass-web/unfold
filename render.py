@@ -26,6 +26,42 @@ def visible(s):
     return "".join(out)
 
 
+def dropped_lines(item):
+    """照合の欄を、可視化済みの行の列（見出し行＋一件一行）で返す。照合していなければ空。"""
+    dropped = item.get("dropped")
+    if dropped is None:
+        return []
+    verdict = "一致" if item.get("reconciled") else "不一致あり"
+    total = sum(d["chars"] for d in dropped)
+    lines = [f"照合: {verdict}。落としたもの {len(dropped)} 件・{total} 文字:"]
+    for d in dropped:
+        place = "全体" if d["line"] == 0 else f"L{d['line']:>4} C{d['col']:>3}"
+        text_ = d["text"] if len(d["text"]) <= 20 else d["text"][:20] + "…"  # 画面は頭だけ。量は chars が持つ
+        shown = f" {visible(text_)}" if text_ else ""
+        lines.append(f"{place} {d['type']}:{shown}（{d['chars']} 文字）")
+    return lines
+
+
+def active_lines(item):
+    """動くはずだったもの（#12）の欄を、可視化済みの行の列（見出し行＋一件一行）で返す。
+
+    活性系の観察注記を集める。無くても欄は出す（黙って消さない）。
+    """
+    acts = [n for n in item.get("notes", []) if n["type"] in pipeline.ACTIVE_TYPES]
+    folded = item.get("notes_overflow", {}).get("観察")
+    if not (acts or folded):
+        return ["この文書をネイティブで開いたら動いたはずのもの: なし（パターン照合の範囲で）"]
+    total = sum(n.get("chars", len(n["text"])) for n in acts)
+    lines = [f"この文書をネイティブで開いたら動いたはずのもの: {len(acts)} 件・{total} 文字"]
+    for n in acts:
+        chars_ = n.get("chars", len(n["text"]))
+        head = visible(n["text"]) + ("…" if chars_ > len(n["text"]) else "")  # 画面は頭だけ。量は chars が持つ
+        lines.append(f"L{n.get('line', 0):>4} {n['type']}: {head}（{chars_} 文字）")
+    if folded:
+        lines.append(f"ほか {folded['count']} 件（計 {folded['chars']} 文字）")
+    return lines
+
+
 @pipeline.part("render")
 def to_text(item):
     """parts を行番号つきの素の text に整え、写しの隣（<連番>.text.txt）に書き出す。"""
@@ -38,32 +74,8 @@ def to_text(item):
     for p in parts:
         label = f"見出し{p['level']}" if p["type"] == "見出し" else p["type"]
         lines.append(f"L{p['line']:>4} {label}: {visible(p['text'])}")
-
-    dropped = item.get("dropped")
-    if dropped is not None:
-        verdict = "一致" if item.get("reconciled") else "不一致あり"
-        total = sum(d["chars"] for d in dropped)
-        lines.append(f"照合: {verdict}。落としたもの {len(dropped)} 件・{total} 文字:")
-        for d in dropped:
-            place = "全体" if d["line"] == 0 else f"L{d['line']:>4} C{d['col']:>3}"
-            text_ = d["text"] if len(d["text"]) <= 20 else d["text"][:20] + "…"  # 画面は頭だけ。量は chars が持つ
-            shown = f" {visible(text_)}" if text_ else ""
-            lines.append(f"{place} {d['type']}:{shown}（{d['chars']} 文字）")
-
-    # 動くはずだったもの（#12）: 活性系の観察注記を欄に集める。無くても欄は出す（黙って消さない）
-    acts = [n for n in item.get("notes", []) if n["type"] in pipeline.ACTIVE_TYPES]
-    folded = item.get("notes_overflow", {}).get("観察")
-    if acts or folded:
-        total = sum(n.get("chars", len(n["text"])) for n in acts)
-        lines.append(f"この文書をネイティブで開いたら動いたはずのもの: {len(acts)} 件・{total} 文字")
-        for n in acts:
-            chars_ = n.get("chars", len(n["text"]))
-            head = visible(n["text"]) + ("…" if chars_ > len(n["text"]) else "")  # 画面は頭だけ。量は chars が持つ
-            lines.append(f"L{n.get('line', 0):>4} {n['type']}: {head}（{chars_} 文字）")
-        if folded:
-            lines.append(f"ほか {folded['count']} 件（計 {folded['chars']} 文字）")
-    else:
-        lines.append("この文書をネイティブで開いたら動いたはずのもの: なし（パターン照合の範囲で）")
+    lines += dropped_lines(item)
+    lines += active_lines(item)
 
     text = "\n".join(lines) + "\n"
 

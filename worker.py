@@ -1,6 +1,6 @@
 """小部屋: 項目ひとつを、使い捨ての子プロセスで枠に通す。
 
-写しを読む作業（detect・unfold・reconcile・render）は全部ここを通る。
+写しを読む作業（detect・unfold・reconcile・render・view）は全部ここを通る。
 悪いファイルで読み係が固まっても壊れても、被害はその子プロセス一つで終わる。
 
 決めごと（issue #5 のコメント参照）:
@@ -62,6 +62,7 @@ def _child_main():
     import reconcile  # noqa: F401
     import render  # noqa: F401
     import unfold  # noqa: F401
+    import view  # noqa: F401
 
     # 入出力はバイトで持ち、UTF-8 を明示する。-I の子は環境変数を無視するので、
     # 端末のコードページ任せにすると Windows で中身が化け、枠が素通りする

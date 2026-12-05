@@ -95,6 +95,12 @@ def main(argv=None):
             if "text" in item:
                 print()
                 print(item["text"], end="")
+        views = [item["view_file"] for item in manifest if "view_file" in item]
+        if views:
+            print()
+            print("# ブラウザで見るビュー（部品から組み直した HTML。リンクもスクリプトも動かない）:")
+            for v in views:
+                print(f"#   {visible(Path(str(v)).as_posix())}")
     except (FileNotFoundError, ValueError, FileExistsError) as e:
         print(f"unfold: {visible(str(e))}", file=sys.stderr)
         return 1
