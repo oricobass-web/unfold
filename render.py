@@ -16,10 +16,12 @@ _DIM = "\x1b[2m"
 _RED = "\x1b[31m"
 _YELLOW = "\x1b[33m"
 _CYAN = "\x1b[36m"
+_MAGENTA = "\x1b[35m"
 _BOLD_RED = "\x1b[1;31m"
 _RESET = "\x1b[0m"
 
-_ACTIVE_STYLES = {"スクリプト": _RED, "埋め込み": _RED, "外部参照": _YELLOW, "リンク": _CYAN}
+_LABEL_STYLES = {"スクリプト": _RED, "埋め込み": _RED, "外部参照": _YELLOW, "リンク": _CYAN}
+_LABEL_STYLES.update({t: _MAGENTA for t in pipeline.HIDDEN_TYPES})  # 隠れた部位（#13）は紫
 
 # render が書く一件一行の形: 場所（L 行 [C 桁]／全体）、種類、中身
 _ROW = re.compile(r"(L *\d+(?: C *\d+)?|全体) ([^:\s]+):(.*)", re.DOTALL)
@@ -66,14 +68,14 @@ def decorate(text):
             place, label, body = m.groups()
             if in_parts and label.startswith("見出し"):
                 body = _paint(_BOLD, body)
-            elif not in_parts and label in _ACTIVE_STYLES:
-                label = _paint(_ACTIVE_STYLES[label], label)
+            elif not in_parts and label in _LABEL_STYLES:
+                label = _paint(_LABEL_STYLES[label], label)
             elif not in_parts and label == "不一致":
                 label = _paint(_RED, label)
             out.append(f"{_paint(_DIM, place)} {label}:{body}")
         elif line.startswith("## "):
             out.append(_paint(_BOLD, line))
-        elif line.startswith(("照合: ", "この文書をネイティブで開いたら")):
+        elif line.startswith(("照合: ", "この文書をネイティブで開いたら", "ネイティブ表示では見えないもの: ")):
             in_parts = False
             out.append(_paint(_BOLD_RED if line.startswith("照合: 不一致あり") else _BOLD, line))
         else:
@@ -112,7 +114,7 @@ def active_lines(item):
     活性系の観察注記を集める。無くても欄は出す（黙って消さない）。
     """
     acts = [n for n in item.get("notes", []) if n["type"] in pipeline.ACTIVE_TYPES]
-    folded = item.get("notes_overflow", {}).get("観察")
+    folded = pipeline.folded(item, pipeline.ACTIVE_TYPES)  # この欄の種類のぶんだけ。他の観察の畳みは数えない
     if not (acts or folded):
         return ["この文書をネイティブで開いたら動いたはずのもの: なし（パターン照合の範囲で）"]
     total = sum(n.get("chars", len(n["text"])) for n in acts)
@@ -123,6 +125,31 @@ def active_lines(item):
         lines.append(f"L{n.get('line', 0):>4} {n['type']}: {head}（{chars_} 文字）")
     if folded:
         lines.append(f"ほか {folded['count']} 件（計 {folded['chars']} 文字）")
+    return lines
+
+
+def hidden_lines(item):
+    """ネイティブ表示では見えないもの（#13）の欄を、可視化済みの行の列（見出し行＋一件一行）で返す。
+
+    隠れた部位の観察注記を集める。無くても欄は出す（黙って消さない）。
+    件数と文字数は、畳まれた分も合わせた全量を見出しに出す。
+    """
+    hids = [n for n in item.get("notes", []) if n["type"] in pipeline.HIDDEN_TYPES]
+    folded = pipeline.folded(item, pipeline.HIDDEN_TYPES)
+    if not (hids or folded):
+        return ["ネイティブ表示では見えないもの: なし（パターン照合の範囲で）"]
+    count = len(hids) + (folded["count"] if folded else 0)
+    total = sum(n.get("chars", len(n["text"])) for n in hids) + (folded["chars"] if folded else 0)
+    lines = [f"ネイティブ表示では見えないもの: {count} 件・{total} 文字"]
+    for n in hids:
+        chars_ = n.get("chars", len(n["text"]))
+        # コメントは頭だけ（量は chars が持つ）。見えない文字と行区切りの抜粋は符号の名前で、それ自体が全部
+        more = "…" if n["type"] == "コメント" and chars_ > len(n["text"]) else ""
+        lines.append(f"L{n.get('line', 0):>4} {n['type']}: {visible(n['text'])}{more}（{chars_} 文字）")
+    for type_ in pipeline.HIDDEN_TYPES:
+        f = pipeline.folded(item, (type_,))
+        if f:
+            lines.append(f"ほか {type_} {f['count']} 件（計 {f['chars']} 文字）")
     return lines
 
 
@@ -140,6 +167,7 @@ def to_text(item):
         lines.append(f"L{p['line']:>4} {label}: {visible(p['text'])}")
     lines += dropped_lines(item)
     lines += active_lines(item)
+    lines += hidden_lines(item)
 
     text = "\n".join(lines) + "\n"
 

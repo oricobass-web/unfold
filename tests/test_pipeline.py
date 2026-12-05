@@ -81,13 +81,43 @@ def test_注記は重い順に並ぶ():
     assert [n["type"] for n in pipeline.sorted_notes(item)] == ["未完", "食い違い"]
 
 
-def test_注記は階層ごとの上限で畳まれる():
+def test_注記は種類ごとの上限で畳まれる():
     item = {"notes": []}
-    for i in range(pipeline.MAX_NOTES_PER_LEVEL + 5):
+    for i in range(pipeline.MAX_NOTES_PER_TYPE + 5):
         item = pipeline.note(item, "食い違い", "x")
 
-    assert len(item["notes"]) == pipeline.MAX_NOTES_PER_LEVEL
+    assert len(item["notes"]) == pipeline.MAX_NOTES_PER_TYPE
     assert item["notes_overflow"]["警告"] == {"count": 5, "chars": 5}
+    assert item["notes_overflow_types"] == {"食い違い": {"count": 5, "chars": 5}}
+
+
+def test_ある種類が枠を使い切っても同じ階層の別の種類は残る():
+    # 階層で一つの枠だと、先に並べた種類が後ろの種類を場所ごと畳ませる（埋もれ、#13）
+    item = {"notes": []}
+    for i in range(pipeline.MAX_NOTES_PER_TYPE + 3):
+        item = pipeline.note(item, "リンク", "x", line=i, chars=2)
+    item = pipeline.note(item, "見えない文字", "U+202E", line=9, chars=1)
+
+    assert item["notes"][-1] == {"type": "見えない文字", "text": "U+202E", "line": 9, "chars": 1}
+    assert pipeline.folded(item, ("リンク",)) == {"count": 3, "chars": 6}
+    assert pipeline.folded(item, ("見えない文字", "コメント")) is None
+    assert pipeline.folded(item, pipeline.ACTIVE_TYPES) == {"count": 3, "chars": 6}
+
+
+def test_数え終えた畳む分はまとめて足せるが枠が空いていれば拒む():
+    item = {"notes": []}
+    with pytest.raises(ValueError):
+        pipeline.note_folded(item, "コメント", 5, 50)  # 見せられるものを数だけにして隠させない
+    with pytest.raises(ValueError):
+        pipeline.note_folded(item, "勝手な新語", 1, 1)
+    assert pipeline.note_folded(item, "コメント", 0, 0) == item
+
+    for i in range(pipeline.MAX_NOTES_PER_TYPE):
+        item = pipeline.note(item, "コメント", "<!--", line=i, chars=7)
+    one = pipeline.note(pipeline.note(item, "コメント", "a", chars=10), "コメント", "b", chars=40)
+    bulk = pipeline.note_folded(item, "コメント", 2, 50)
+
+    assert bulk == one  # 一件ずつ畳んだのと同じ結果
 
 
 def test_観察の注記は行と量の場を持てる():
@@ -108,7 +138,7 @@ def test_一括のnote_manyは一件ずつと同じ結果になる():
 
 def test_畳むときの文字数は抜粋ではなく量で数える():
     item = {"notes": []}
-    for _ in range(pipeline.MAX_NOTES_PER_LEVEL):
+    for _ in range(pipeline.MAX_NOTES_PER_TYPE):
         item = pipeline.note(item, "リンク", "x", chars=1)
     item = pipeline.note(item, "リンク", "頭だけ", chars=100)
 

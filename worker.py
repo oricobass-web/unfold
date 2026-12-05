@@ -1,6 +1,6 @@
 """小部屋: 項目ひとつを、使い捨ての子プロセスで枠に通す。
 
-写しを読む作業（detect・unfold・reconcile・render・view）は全部ここを通る。
+写しを読む作業（detect・unfold・hidden・reconcile・render・view）は全部ここを通る。
 悪いファイルで読み係が固まっても壊れても、被害はその子プロセス一つで終わる。
 
 決めごと（issue #5 のコメント参照）:
@@ -59,6 +59,7 @@ def run_apart(item, timeout=TIMEOUT_SECONDS, _argv=None):
 def _child_main():
     """子プロセスの入口: stdin の項目を枠に通し、結果を stdout に JSON で返す。"""
     import detect  # noqa: F401  部品の登録（子プロセスの中で）
+    import hidden  # noqa: F401
     import reconcile  # noqa: F401
     import render  # noqa: F401
     import unfold  # noqa: F401
