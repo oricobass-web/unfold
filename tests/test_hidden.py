@@ -20,7 +20,7 @@ def _found(tmp_path, name, content):
 
 
 def test_見えない文字は連続を一件にまとめ符号の名前と行と量で出る(tmp_path):
-    text = "一行目\n請求書‮gnp.exe と ​​​‍ の後\n"
+    text = "一行目\n請求書\u202egnp.exe と \u200b\u200b\u200b\u200d の後\n"
 
     assert _found(tmp_path, "a.txt", text) == [
         ("見えない文字", "U+202E", 2, 1),
@@ -29,7 +29,7 @@ def test_見えない文字は連続を一件にまとめ符号の名前と行�
 
 
 def test_抜粋は頭の数種類までで文字そのものは出さない(tmp_path):
-    run = "​‌‍⁠⁡⁢"
+    run = "\u200b\u200c\u200d\u2060\u2061\u2062"
 
     [(type_, head, _, chars)] = _found(tmp_path, "a.txt", f"x{run}y\n")
 
@@ -40,7 +40,7 @@ def test_抜粋は頭の数種類までで文字そのものは出さない(tmp_
 
 def test_タグ文字や異体字セレクタや制御文字も数えタブと普通の文字は数えない(tmp_path):
     smuggled = "".join(chr(0xE0000 + ord(c)) for c in "hi")  # タグ文字で運ばれた文字
-    text = f"絵文字 😀 と\tタブ、全角　空白、a{smuggled}b️c\x1b[31md\x00e­f\n"
+    text = f"絵文字 😀 と\tタブ、全角　空白、a{smuggled}b\ufe0fc\x1b[31md\x00e\u00adf\n"
 
     found = _found(tmp_path, "a.txt", text)
 
@@ -48,7 +48,7 @@ def test_タグ文字や異体字セレクタや制御文字も数えタブと�
 
 
 def test_見えない行区切りはLFとCRLF以外を種類の名前つきで出す(tmp_path):
-    text = "a\x0bb c\rd\r\ne\x85f\x0cg\n"
+    text = "a\x0bb\u2028c\rd\r\ne\x85f\x0cg\n"
 
     assert _found(tmp_path, "a.txt", text) == [
         ("見えない行区切り", "VT", 1, 1),
@@ -60,7 +60,7 @@ def test_見えない行区切りはLFとCRLF以外を種類の名前つきで�
 
 
 def test_行番号は分解と同じ数え方になる(tmp_path):
-    text = "一。\x0b二。 三​。\n"
+    text = "一。\x0b二。\u2028三\u200b。\n"
     item = _item(tmp_path, "a.txt", text)
 
     parts = unfold.parse(item)["parts"]
@@ -118,7 +118,7 @@ def test_普通の文書には何も付かない(tmp_path):
 
 def test_リンクを上限まで並べても見えない文字の場所は埋もれない(tmp_path):
     # 枠が階層で一つだと、先に並べたリンクが枠を使い切り、後ろの観察は場所ごと畳まれる
-    text = "[t](x)" * (pipeline.MAX_NOTES_PER_TYPE + 50) + "\n\n請求書‮gnp.exe\n"
+    text = "[t](x)" * (pipeline.MAX_NOTES_PER_TYPE + 50) + "\n\n請求書\u202egnp.exe\n"
     item = hidden.observe(unfold.parse(_item(tmp_path, "a.md", text)))
 
     kept = [n for n in item["notes"] if n["type"] == "見えない文字"]
@@ -130,8 +130,8 @@ def test_リンクを上限まで並べても見えない文字の場所は埋�
 def test_何万個並べても時間内に畳んで数え全量は必ず出る(tmp_path):
     cap = pipeline.MAX_NOTES_PER_TYPE
     cases = [
-        ("a.md", "a​" * 120000 + "\n", "見えない文字", 120000, 120000),  # 240KB・1 行
-        ("a.md", "​" * 240000 + "\n", "見えない文字", 1, 240000),  # 一つの長い連続
+        ("a.md", "a\u200b" * 120000 + "\n", "見えない文字", 120000, 120000),  # 240KB・1 行
+        ("a.md", "\u200b" * 240000 + "\n", "見えない文字", 1, 240000),  # 一つの長い連続
         ("a.md", "<!--" * 60000 + "\n", "コメント", 1, 240001),  # 閉じない書き出しの山 = 最後まで一件
         ("a.md", "<!-->" * 48000 + "\n", "コメント", 48000, 240000),
         ("a.md", "<!--a" * 48000 + "-->\n", "コメント", 1, 240003),
@@ -152,7 +152,7 @@ def test_何万個並べても時間内に畳んで数え全量は必ず出る(t
 
 
 def test_大きすぎる項目は読まない(tmp_path):
-    item = _item(tmp_path, "a.md", "<!-- x -->​\n", notes=[{"type": "大きすぎる", "text": ""}])
+    item = _item(tmp_path, "a.md", "<!-- x -->\u200b\n", notes=[{"type": "大きすぎる", "text": ""}])
     assert hidden.observe(item) == item
 
 
@@ -185,7 +185,7 @@ def test_textにもビューにも欄が出る(tmp_path):
     import reconcile
     import view
 
-    item = _item(tmp_path, "a.md", "# 題\n本文​。<!-- 隠した -->\n")
+    item = _item(tmp_path, "a.md", "# 題\n本文\u200b。<!-- 隠した -->\n")
     out = pipeline.run(item)  # 文書の列を端から端まで
 
     assert "ネイティブ表示では見えないもの: 2 件・13 文字" in out["text"]

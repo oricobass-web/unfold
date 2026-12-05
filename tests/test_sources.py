@@ -1,0 +1,56 @@
+"""このリポジトリ自身の試験: 見えない文字を、生のままリポジトリに置かない。
+
+見えない文字を探す道具のソースに、見えない文字そのものが 60 個埋まっていた（2026-12-05 に発見。
+いちばん古いものは v0.3 から）。エスケープで書いたつもりが、書き込みの道具が本物の文字に変えて
+いた。動きは同じなので試験は通り、差分でも見えず、レビューも CI も素通りした。
+
+この道具は、混入を見えるようにして注意を向けさせるためのもの。自分のソースに見えない文字が
+あると、読む人には細工（Trojan Source）と区別がつかず、探す文字の一覧も読んで確かめられない。
+だから、試験の材料も含めて、見えない文字は必ずエスケープか chr() で書く。
+"""
+
+from pathlib import Path
+
+import hidden
+
+ROOT = Path(__file__).resolve().parent.parent
+ALLOWED = {"\n", "\r", "\t", chr(0x3000)}  # 改行・タブと、日本語でふつうに使う全角空白
+
+# 見張る場所。ソースと試験、文書、CI の設定（CI の設定は、細工されると一番困る場所）
+PATTERNS = ("*.py", "tests/*.py", "*.md", "docs/*.md", ".github/**/*.yml", ".github/**/*.yaml", ".gitignore", ".gitattributes")
+
+
+def _raw_invisibles(text):
+    return [
+        (text.count("\n", 0, i) + 1, "U+{:04X}".format(ord(ch)))
+        for i, ch in enumerate(text)
+        if (not ch.isprintable() and ch not in ALLOWED) or hidden._INVISIBLE.fullmatch(ch)
+    ]
+
+
+def _watched():
+    return sorted({p for pattern in PATTERNS for p in ROOT.glob(pattern) if p.is_file()})
+
+
+def test_見張る場所にソースと文書とCIの設定が入っている():
+    # 探す場所を間違えて、空振りで通らないように
+    names = {p.relative_to(ROOT).as_posix() for p in _watched()}
+    assert {"hidden.py", "reconcile.py", "tests/test_hidden.py", "README.md", "DESIGN.md"} <= names
+    assert any(n.startswith(".github/") for n in names)
+    assert len(names) > 20
+
+
+def test_リポジトリに生の見えない文字が無い():
+    found = {}
+    for path in _watched():
+        hits = _raw_invisibles(path.read_bytes().decode("utf-8"))
+        if hits:
+            found[path.relative_to(ROOT).as_posix()] = hits[:5]
+
+    assert found == {}  # {ファイル: [(行, 符号), ...]}。頭の BOM もここに出る
+
+
+def test_見張りは生の見えない文字を見つけられる():
+    # 見張り自身の試験。chr() で作った文字は、本物の文字
+    sample = "a" + chr(0x202E) + "b\n" + chr(0x200B) + chr(0xFE0F) + "\n" + chr(0xFEFF) + "全角" + chr(0x3000) + "空白\tタブ\n"
+    assert _raw_invisibles(sample) == [(1, "U+202E"), (2, "U+200B"), (2, "U+FE0F"), (3, "U+FEFF")]
