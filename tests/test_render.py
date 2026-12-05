@@ -44,6 +44,47 @@ def test_エスケープ記号自体もエスケープされ偽装と本物が�
     assert fake != real
 
 
+def _visible_spec(s):
+    """visible() の仕様（速くする前の書き方）。速さのための書き直しは、結果を変えない約束。"""
+    out = []
+    for ch in s:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch.isprintable():
+            out.append(ch)
+        else:
+            out.append("\\u{:04x}".format(ord(ch)))
+    return "".join(out)
+
+
+def test_可視化は一文字ずつの仕様と同じ結果を返す():
+    import random
+
+    every = "".join(chr(cp) for cp in range(0x110000) if not 0xD800 <= cp <= 0xDFFF)  # 全部の文字を一度ずつ
+    assert render.visible(every) == _visible_spec(every)
+
+    rng = random.Random(7)
+    alphabet = "aあ\\ \t\n\x1b\x00\x7f\x9b ­​‮ 　﻿�😀\U000e0068\U0010ffff"
+    for _ in range(2000):
+        s = "".join(rng.choice(alphabet) for _ in range(rng.randrange(0, 30)))
+        assert render.visible(s) == _visible_spec(s)
+    assert render.visible("") == ""
+
+
+def test_変える所の無い大きな文字列は可視化で時間を使わない():
+    import time
+
+    # 細工の無い 10MB 級の文字列。速くする前は一文字ずつ回して約 0.8 秒（text と HTML で二度通る）。
+    # 細工入り（変える所がある文字列）は今までどおり一文字ずつで、速さは変えていない
+    for s in ("あ" * 10_000_000, "plain text, 123. " * 600_000, "<!--" * 2_400_000):
+        start = time.monotonic()
+        out = render.visible(s)
+        elapsed = time.monotonic() - start
+
+        assert out == s
+        assert elapsed < 0.3, s[:8]
+
+
 def test_長い落とし物は頭だけ表示され全文は出さない(tmp_path):
     item = _item(tmp_path, [])
     item["dropped"] = [{"type": "空白", "line": 1, "col": 1, "chars": 100, "text": " " * 100}]
