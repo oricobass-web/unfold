@@ -1,4 +1,4 @@
-﻿"""照合: 部品から元の形に組み直し、元の写しと比べ、落としたものの一覧を出す。
+"""照合: 部品から元の形に組み直し、元の写しと比べ、落としたものの一覧を出す。
 
 分解は捨てる作業ではなく、全部に札を付けて並べ直す作業（DESIGN.md「分解の決めごと」）。
 意図して落とした物（見出しの記号、空白、空行、BOM、改行）も黙って消さず、
@@ -28,8 +28,8 @@ SEPARATORS = {
     "\x1d": "GS",
     "\x1e": "RS",
     "\x85": "NEL",
-    " ": "U+2028",
-    " ": "U+2029",
+    "\u2028": "U+2028",
+    "\u2029": "U+2029",
 }
 
 
@@ -98,7 +98,7 @@ def check(item):
             over_chars += entry["chars"]
 
     if raw.startswith(b"\xef\xbb\xbf"):
-        _add({"type": "BOM", "line": 1, "col": 1, "chars": 1, "text": "﻿"})
+        _add({"type": "BOM", "line": 1, "col": 1, "chars": 1, "text": "\ufeff"})
 
     # 行の切り方は unfold と同じ splitlines。区切りは捨てずに種類ごとに数える（#33）
     split = [_split_ending(kept) for kept in text.splitlines(keepends=True)]
