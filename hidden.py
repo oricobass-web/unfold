@@ -1,25 +1,44 @@
 """隠れた部位（#13）: ファイルの中に在るのに、ネイティブ表示には出ないものを観察にする。
 
 「落としたものの一覧（黙って消さない）」と対になる決めごと「黙って隠させない」の係。
-読むのは写しだけ。パターン照合だけで、実行も評価もしない。拾うのは三つ:
+読むのは写しだけ。パターン照合だけで、実行も評価もしない。この道具は、混入や細工を見える
+ようにして、使い手の注意を向けさせるためのもの。言わないものは使い手の判断に乗らないので、
+言う側に倒す。
 
+どの文書でも拾うもの:
 - 見えない文字: 字形を持たない文字（表示順の制御、ゼロ幅、制御文字など）。連続は一件にまとめる
 - 見えない行区切り: LF・CRLF 以外で行を切る文字（CR 単独、VT、FF、NEL、U+2028 など）。
   分解は行に切った後の中身しか見ないので、区切りそのものはここでしか拾えない
-- コメント: Markdown の中の HTML コメント（.md のみ）。行をまたいでも一件。
-  閉じていないコメントは、ブラウザと同じく文書の最後までを隠すものとして数える
 
-判定はしない（観察だけ）。絵文字の結合やペルシャ語の ZWNJ のような正当な使い方も数える。
-見逃すより数えすぎる側に倒す: コードブロックの中のコメントは、ネイティブでは文字として
-見えるが、それでも数える（ブロックの判定を入れると、判定のずれを突いて隠せるため）。
+Markdown（.md）でだけ拾うもの。どれも、描画すると姿が変わるか消える書き方:
+- コメント: HTML コメント。行をまたいでも一件。閉じていないコメントは、ブラウザと同じく
+  文書の最後までを隠すものとして数える
+- 文字参照: `&#8238;` `&#x6a;` `&zwj;` のような書き方。描画すると別の文字になる。見えない文字に
+  なるものだけでなく全部拾う（`&#106;avascript:` のように、普通の字を参照で書いてパターン照合を
+  すり抜ける使い方があるため）。抜粋は「書かれた形 → 描画したときの文字」。連続は一件にまとめる
+- フロントマター: 文書の頭の `---`（または `+++`）で挟んだ部分。多くの表示系は本文に出さない
+- 参照定義: `[名前]: 行き先` の行。描画すると消える（`[//]: # (…)` はコメント代わりの定番）
+- 隠す指定: hidden 属性・style 属性・type=hidden を持つタグと、中身が画面に出ないタグ
+  （details、template、style、title、head など）。style の中身は読まない: 白い文字、大きさ 0、
+  画面の外へ追い出す、と隠し方は無数にあり、一覧で追うと必ず漏れる。style が在ることを言う
+- タグの属性: それ以外の、属性を持つタグ。属性の値は画面に出ない文字の置き場になる
+
+判定はしない（観察だけ）。絵文字の結合やペルシャ語の ZWNJ、`&amp;`、脚注のような正当な
+使い方も数える。見逃すより数えすぎる側に倒す: コードブロックの中のコメントやタグは、
+ネイティブでは文字として見えるが、それでも数える（ブロックの判定を入れると、判定のずれを
+突いて隠せるため）。
 
 拾わないと分かっている穴（docs/progress.md にも書く）:
-- 文字参照（&#8238; など）: 描画したときにだけ見えない文字になる
-- 紛らわしい空白（NBSP など）と、似た字形の文字
-- 参照定義、front matter、hidden 属性や display:none
-- UTF-8 として読めず置換文字になったバイト
+- 閉じの `>` が無いまま文書が終わるタグ
+- リンクの title（`[a](url "ここ")`）と画像の代替文（`![ここ](url)`）
+- 隠すタグの「中身」の量（始まりのタグだけを言い、閉じまでは追わない）
+- 紛らわしい空白、似た字形、UTF-8 として読めなかったバイト（別の部品で扱う）
 """
 
+import functools
+import html
+import html.entities
+import itertools
 import re
 from pathlib import Path
 
@@ -31,19 +50,19 @@ import pipeline
 _INVISIBLE = re.compile(
     "["
     "\x00-\x08\x0e-\x1f\x7f-\x9f"  # 制御文字（タブと行区切りは除く。行区切りは別の種類で数える）
-    "­"  # ソフトハイフン
-    "͏"  # 結合文字の結合子
-    "؜"  # アラビア文字マーク（表示順）
-    "ᅟᅠㅤﾠ"  # ハングルの充填文字
-    "឴឵"  # クメールの見えない母音
-    "᠋-᠏"  # モンゴルの字形選択子
-    "​-‏"  # ゼロ幅（空白・非接合・接合）と表示順マーク
-    "‪-‮"  # 表示順の埋め込み・上書き
-    "⁠-⁯"  # 語の結合子、見えない演算子、表示順の分離
-    "⠀"  # 点字の空白
-    "︀-️"  # 異体字セレクタ
-    "﻿"  # ゼロ幅の改行しない空白（頭以外の BOM）
-    "￹-￻"  # 行間注記の制御
+    "\u00ad"  # ソフトハイフン
+    "\u034f"  # 結合文字の結合子
+    "\u061c"  # アラビア文字マーク（表示順）
+    "\u115f\u1160\u3164\uffa0"  # ハングルの充填文字
+    "\u17b4\u17b5"  # クメールの見えない母音
+    "\u180b-\u180f"  # モンゴルの字形選択子
+    "\u200b-\u200f"  # ゼロ幅（空白・非接合・接合）と表示順マーク
+    "\u202a-\u202e"  # 表示順の埋め込み・上書き
+    "\u2060-\u206f"  # 語の結合子、見えない演算子、表示順の分離
+    "\u2800"  # 点字の空白
+    "\ufe00-\ufe0f"  # 異体字セレクタ
+    "\ufeff"  # ゼロ幅の改行しない空白（頭以外の BOM）
+    "\ufff9-\ufffb"  # 行間注記の制御
     "\U0001bca0-\U0001bca3"  # 速記の書式制御
     "\U0001d173-\U0001d17a"  # 楽譜の書式制御
     "\U000e0000-\U000e0fff"  # タグ文字と異体字セレクタ補助（文字を隠して運ぶのに使える）
@@ -59,14 +78,42 @@ _ODD_SEPARATORS = {
     "\x1d": "GS",
     "\x1e": "RS",
     "\x85": "NEL",
-    " ": "U+2028",
-    " ": "U+2029",
+    "\u2028": "U+2028",
+    "\u2029": "U+2029",
 }
 
 _SAME = re.compile(r"(.)\1*", re.DOTALL)  # 同じ文字の連続
 
 HEAD_GROUPS = 4  # 見えない文字の抜粋は、頭の数種類まで。量は chars の札が持つ
 HEAD_CHARS = 40  # コメントの抜粋は頭の数文字だけ
+HEAD_REFS = 12  # 文字参照の抜粋は、連続の頭の数個まで
+
+BASE_TYPES = ("見えない文字", "見えない行区切り", "コメント")  # _scan が数える種類
+MD_TYPES = ("文字参照", "フロントマター", "参照定義", "隠す指定", "タグの属性")  # _scan_md が数える種類
+
+_REPLACEMENT = chr(0xFFFD)
+
+# 行を切る文字の全部（str.splitlines と同じ）。行の頭を、行に切らずに正規表現で見つけるのに使う
+_ENDS = "".join(sorted({"\n", "\r"} | set(_ODD_SEPARATORS)))
+_E = re.escape(_ENDS)
+# 行の頭の `[名前]:` から行末まで。行の頭は「区切りの文字の次」として探す（当たりは区切りの
+# 文字から始まる）。後ろ読みで行の頭を確かめる書き方は、全部の位置で後ろを見るので遅い。
+# 文書の頭の一行だけは前に区切りが無いので、別に見る
+_REFDEF_BODY = rf" {{0,3}}\[[^\]{_E}]+\]:[^{_E}]*"
+_REFDEF = re.compile(rf"[{_E}]{_REFDEF_BODY}")
+_REFDEF_FIRST = re.compile(_REFDEF_BODY)
+_FRONT_OPEN = re.compile(rf"\A(---|\+\+\+)[ \t]*(?:\r\n|[{_E}])")
+_FRONT_CLOSE = {
+    "---": re.compile(rf"(?<=[{_E}])(?:---|\.\.\.)[ \t]*(?=[{_E}]|\Z)"),
+    "+++": re.compile(rf"(?<=[{_E}])\+\+\+[ \t]*(?=[{_E}]|\Z)"),
+}
+_TAG = re.compile(r"<([A-Za-z][A-Za-z0-9-]*)(\s[^<>]*)?>")  # 始まりのタグ（名前, 属性の部分）
+_HIDING_ATTR = re.compile(r"\s(?:hidden|style)(?=[\s=/]|$)|\stype\s*=\s*[\"']?hidden", re.IGNORECASE)
+_BLANK_OR_SLASH = " \t\n\r\f\v/"
+# 中身が画面に出ない（または畳まれて出る）タグの閉じた一覧。足すときはここに足す＝差分が見える
+_UNSHOWN_TAGS = frozenset(
+    ["details", "template", "style", "title", "head", "noscript", "datalist", "meta", "link", "base", "desc", "metadata", "defs"]
+)
 
 
 def _codes(run):
@@ -136,8 +183,8 @@ def _scan(text, is_md):
     """
     cap = pipeline.MAX_NOTES_PER_TYPE
     records = []
-    kept = dict.fromkeys(pipeline.HIDDEN_TYPES, 0)
-    extra = {t: [0, 0] for t in pipeline.HIDDEN_TYPES}
+    kept = dict.fromkeys(BASE_TYPES, 0)
+    extra = {t: [0, 0] for t in BASE_TYPES}
 
     def add(type_, lineno, chars, head):
         if kept[type_] < cap:
@@ -186,6 +233,172 @@ def _scan(text, is_md):
     return records, extra
 
 
+def _shown(decoded):
+    """描画したときの文字を、見える形にする。
+
+    字形の無い文字と空白の仲間は符号の名前で出す。置換文字（範囲外の数値の参照がなるもの）も、
+    分解で出る置換文字と紛れないよう符号の名前で出す。
+    """
+    out, word = [], ""
+    for ch in decoded[:HEAD_CHARS]:
+        if ch.isprintable() and ch != _REPLACEMENT and not _INVISIBLE.fullmatch(ch):
+            word += ch
+            continue
+        if word:
+            out.append(word)
+            word = ""
+        out.append("U+{:04X}".format(ord(ch)))
+    if word:
+        out.append(word)
+    return " ".join(out) + (" …" if len(decoded) > HEAD_CHARS else "")
+
+
+def _name_pattern(names):
+    """名前の一覧を、一文字ずつ枝分かれする正規表現（トライ木の形）にする。
+
+    名前を `a|b|c…` と二千個並べると、正規表現は頭から順に全部を試す。枝分かれの形なら、
+    一文字ごとに行き先が一つに決まる。在る名前のうち、いちばん長く合うものに合う
+    （`&notin;` は `notin;`、`&notit;` は `not` まで）。
+    """
+    root = {}
+    for name in names:
+        node = root
+        for ch in name:
+            node = node.setdefault(ch, {})
+        node[""] = True  # ここまでで一つの名前
+
+    def build(node):
+        branches = [re.escape(ch) + build(child) for ch, child in sorted(node.items()) if ch]
+        if not branches:
+            return ""
+        return "(?:" + "|".join(branches) + ")" + ("?" if "" in node else "")
+
+    return build(root)
+
+
+@functools.cache
+def _ref_patterns():
+    """(文字参照一つ, 文字参照の連続) の正規表現。初めて .md を見るときに一度だけ組む。
+
+    何が文字参照かは HTML の決まり（html.unescape と同じ）: 数値は必ず何かの文字になる
+    （範囲外は置換文字）。名前は表に在るものだけ（`AT&T` の `&T` は参照ではない）。`;` が
+    無くても通じる古い名前（`&copy`）は、後ろに字が続いていても頭の一致で通じる。
+    表は html.entities.html5。html.unescape と同じ答えになることは試験で突き合わせる。
+    一件ずつ Python で確かめないのは、`&a` を何百万個も並べられたときに時間切れになるため。
+    """
+    # 頭を `&` の一文字にしておくと、正規表現は `&` の在る所だけを試す（`&` の無い文書を素通りできる）。
+    # 次の一文字を先に確かめるのは、`&&&…` で名前の枝を一つずつ試させないため
+    one = r"&(?=[#A-Za-z])(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|" + _name_pattern(html.entities.html5) + ")"
+    return re.compile(one), re.compile(f"{one}(?:{one})*")
+
+
+class _Lines:
+    """文書の中の位置を行番号に直す。位置は前にしか進めない約束で、同じ所を二度読まない。
+
+    行の数え方は分解（unfold）と同じ str.splitlines。行に切った一覧を持たないのは、何百万行の
+    文書でそれだけで時間を食うため。
+    """
+
+    def __init__(self, text):
+        self.text, self.pos, self.line = text, 0, 1
+
+    def at(self, pos):
+        seg = self.text[self.pos : pos]
+        if seg:
+            n = len(seg.splitlines())
+            self.line += n if seg[-1] in _ENDS else n - 1  # 区切りで終わっていなければ、最後の行は途中
+            self.pos = pos
+        return self.line
+
+
+def _ref_head(run):
+    """文字参照の抜粋: 「書かれた形 → 描画したときの文字」。連続は頭の数個まで。"""
+    one, _ = _ref_patterns()
+    written = "".join(m.group() for m in itertools.islice(one.finditer(run), HEAD_REFS))
+    more = "…" if len(written) < len(run) else ""
+    # 文字にならない参照（`&#1;` など、決まりで捨てられる符号）も在る。空のまま出さない
+    return f"{written}{more} → {_shown(html.unescape(written)) or '（文字にならない）'}"
+
+
+def _count_rest(pattern, rest):
+    """枠を使い切った後の残りを、一度に数える: (件数, 文字数)。"""
+    stripped, count = pattern.subn("", rest)
+    return count, len(rest) - len(stripped)
+
+
+def _scan_md(text):
+    """Markdown でだけ拾う隠れた部位を数える。返す形と上限の扱いは _scan と同じ。"""
+    cap = pipeline.MAX_NOTES_PER_TYPE
+    records = []
+    kept = dict.fromkeys(MD_TYPES, 0)
+    extra = {t: [0, 0] for t in MD_TYPES}
+
+    def add(type_, lines, pos, chars, head):
+        # pos は文書の中の位置。行番号に直すのは、記録にするものだけ
+        if kept[type_] < cap:
+            kept[type_] += 1
+            records.append((type_, head(), lines.at(pos), chars))
+        else:
+            extra[type_][0] += 1
+            extra[type_][1] += chars
+
+    opened = _FRONT_OPEN.match(text)
+    if opened:
+        closed = _FRONT_CLOSE[opened.group(1)].search(text, opened.end() - 1)
+        if closed:
+            # 閉じが在るときだけ。無ければ表示系は本文として出す（隠れない）
+            end = closed.end()
+            add("フロントマター", _Lines(text), 0, end, lambda: text[: min(end, HEAD_CHARS)])
+
+    lines = _Lines(text)
+    first = _REFDEF_FIRST.match(text)
+    if first:
+        add("参照定義", lines, 0, first.end(), lambda: first.group()[:HEAD_CHARS])
+    for m in _REFDEF.finditer(text):
+        # 当たりは行の頭の一つ前（区切りの文字）から始まる。区切りは数えない
+        add("参照定義", lines, m.start() + 1, m.end() - m.start() - 1, lambda: m.group()[1 : 1 + HEAD_CHARS])
+        if kept["参照定義"] >= cap:
+            # 残りは行末（区切りか文書の終わり）から始まるので、切り出しても行の頭の判定は変わらない
+            count, chars = _count_rest(_REFDEF, text[m.end() :])
+            extra["参照定義"][0] += count
+            extra["参照定義"][1] += chars - count  # 当たりごとに区切りの 1 文字を引く
+            break
+
+    lines = _Lines(text)
+    unshown, hiding = _UNSHOWN_TAGS, _HIDING_ATTR.search
+    for m in _TAG.finditer(text):
+        name, attrs = m.group(1, 2)
+        if attrs is None:
+            if name.lower() not in unshown:
+                continue  # 属性の無い普通のタグ（<b> など）は、隠す場所を持たない
+            type_ = "隠す指定"
+        elif hiding(attrs) or name.lower() in unshown:
+            type_ = "隠す指定"
+        elif attrs.strip(_BLANK_OR_SLASH):
+            type_ = "タグの属性"
+        else:
+            continue  # <br /> のように、空白と / だけ
+        if kept[type_] < cap:
+            add(type_, lines, m.start(), m.end() - m.start(), lambda: m.group()[:HEAD_CHARS])
+        else:
+            # 枠を使い切った後は数えるだけ。タグは種類の見分けが要るので、一度には数えられない
+            tally = extra[type_]
+            tally[0] += 1
+            tally[1] += m.end() - m.start()
+
+    lines = _Lines(text)
+    _, runs = _ref_patterns()
+    for m in runs.finditer(text):
+        add("文字参照", lines, m.start(), m.end() - m.start(), lambda: _ref_head(m.group()))
+        if kept["文字参照"] >= cap:
+            count, chars = _count_rest(runs, text[m.end() :])
+            extra["文字参照"][0] += count
+            extra["文字参照"][1] += chars
+            break
+
+    return records, extra
+
+
 @pipeline.part("hidden")
 def observe(item):
     """写しを読み、隠れた部位を観察の注記にして返す。大きすぎる項目は読まない。"""
@@ -197,6 +410,10 @@ def observe(item):
     text = raw.decode("utf-8-sig", errors="replace")
     is_md = Path(item["source"]).suffix.lower() == ".md"
     records, extra = _scan(text, is_md)
+    if is_md:
+        more, extra_md = _scan_md(text)
+        extra.update(extra_md)
+        records = sorted(records + more, key=lambda r: r[2])  # 種類をまたいで行の順に並べる
     item = pipeline.note_many(item, records)
     for type_, (count, chars) in extra.items():
         item = pipeline.note_folded(item, type_, count, chars)

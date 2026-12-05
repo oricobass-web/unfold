@@ -124,11 +124,11 @@ def test_CSPが入力より前にありstyleのハッシュが中身と合う(tm
 
 
 def test_制御文字と表示順の細工は可視化される(tmp_path):
-    item = _item(tmp_path, [{"type": "文", "line": 1, "text": "a\x1b[31m‮gnp.exe​\x00", "chars": 16}])
+    item = _item(tmp_path, [{"type": "文", "line": 1, "text": "a\x1b[31m\u202egnp.exe\u200b\x00", "chars": 16}])
 
     doc = view.build(item)
 
-    for ch in ("\x1b", "‮", "​", "\x00"):
+    for ch in ("\x1b", "\u202e", "\u200b", "\x00"):
         assert ch not in doc
     assert "\\u001b" in doc and "\\u202e" in doc and "\\u200b" in doc and "\\u0000" in doc
 

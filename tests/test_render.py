@@ -64,7 +64,7 @@ def test_可視化は一文字ずつの仕様と同じ結果を返す():
     assert render.visible(every) == _visible_spec(every)
 
     rng = random.Random(7)
-    alphabet = "aあ\\ \t\n\x1b\x00\x7f\x9b ­​‮ 　﻿�😀\U000e0068\U0010ffff"
+    alphabet = "aあ\\ \t\n\x1b\x00\x7f\x9b\u00a0\u00ad\u200b\u202e\u2028　\ufeff�😀\U000e0068\U0010ffff"
     for _ in range(2000):
         s = "".join(rng.choice(alphabet) for _ in range(rng.randrange(0, 30)))
         assert render.visible(s) == _visible_spec(s)

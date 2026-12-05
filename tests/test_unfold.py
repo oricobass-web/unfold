@@ -57,7 +57,7 @@ def test_文字に直せないバイトは置換文字になる(tmp_path):
 
 
 def test_頭のBOMは外して見出しを見出しとして読む(tmp_path):
-    out = unfold.parse(_item(tmp_path, "a.md", "﻿# 題".encode("utf-8")))
+    out = unfold.parse(_item(tmp_path, "a.md", "\ufeff# 題".encode("utf-8")))
     assert out["parts"][0]["type"] == "見出し"
 
 

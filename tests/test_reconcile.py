@@ -59,7 +59,7 @@ def test_空行と文間の空白が載る(tmp_path):
 
 
 def test_BOMと改行が量つきで載る(tmp_path):
-    out = reconcile.check(_doc_item(tmp_path, "a.txt", "﻿はい。\r\n".encode("utf-8")))
+    out = reconcile.check(_doc_item(tmp_path, "a.txt", "\ufeffはい。\r\n".encode("utf-8")))
 
     bom = next(d for d in out["dropped"] if d["type"] == "BOM")
     assert bom["chars"] == 1
@@ -91,7 +91,7 @@ def test_CRだけの区切りも落としたものに載る(tmp_path):
 
 
 def test_Unicodeの行区切りも落としたものに載る(tmp_path):
-    content = "A B C".encode("utf-8")
+    content = "A\u2028B\u2029C".encode("utf-8")
     out = reconcile.check(_doc_item(tmp_path, "a.txt", content))
 
     newline = next(d for d in out["dropped"] if d["type"] == "改行")
@@ -129,8 +129,8 @@ def test_SEPARATORSの表にsplitlinesの区切りが全部ある():
 def test_部品と落としたものの文字数を足すと元の文字数になる(tmp_path):
     docs = [
         "# 題\n\n一つ目。 二つ目！\n",
-        "﻿はい。\r\nいいえ。\r\n",
-        "混ざり\r\n改行\rいろいろ\n  字下げ\x0c次 終わり",
+        "\ufeffはい。\r\nいいえ。\r\n",
+        "混ざり\r\n改行\rいろいろ\n  字下げ\x0c次\u2028終わり",
         "\n\n\n",
         "",
     ]
