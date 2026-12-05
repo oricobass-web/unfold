@@ -63,6 +63,20 @@ def format_manifest(manifest, run_dir):
     return "\n".join(lines) + "\n"
 
 
+def _run_apart(number, item, timeout):
+    """項目ひとつを小部屋に通す。長く待つかもしれないときは、始める前に一行知らせる。
+
+    許す時間は大きさに応じて伸びるので、大きなファイルでは何も出ないまま何十秒も待つことがある。
+    固まったように見せない: 何番を・どの大きさで・最大何秒待つかを先に出す（やめるなら Ctrl+C）。
+    選ばせはしない: 重さは中身の形で決まり、大きさだけでは使い手に選ぶ材料が無い。待ちたくない
+    ときの口は --max-bytes と --timeout。知らせは標準エラーに出し、一覧（標準出力）には混ぜない。
+    """
+    allowed = worker.time_allowed(item) if timeout is None else timeout
+    if allowed > worker.TIMEOUT_SECONDS and not pipeline.has_note(item, "大きすぎる"):
+        print(f"# {number:03d} を確認中（{item['bytes']} bytes、最大 {allowed:g} 秒）…", file=sys.stderr, flush=True)
+    return worker.run_apart(item, timeout=timeout)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="unfold",
@@ -96,7 +110,7 @@ def main(argv=None):
 
     try:
         manifest, run_dir = intake.take(args.path, args.work, max_bytes=args.max_bytes)
-        manifest = [worker.run_apart(item, timeout=args.timeout) for item in manifest]
+        manifest = [_run_apart(i, item, args.timeout) for i, item in enumerate(manifest, start=1)]
         text = format_manifest(manifest, run_dir)
         print(text, end="")
         with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # 写しと同じく排他的に新規作成
