@@ -68,6 +68,102 @@ def test_BOMと改行が量つきで載る(tmp_path):
     assert newline["chars"] == 2
 
 
+def _accounted(out, content: bytes):
+    """部品に残った文字数＋落としたものの文字数。元の文字数と等しいはず（総量の検算）。"""
+    kept = sum(len(reconcile._rebuild(p)) for p in out["parts"])
+    return kept + sum(d["chars"] for d in out["dropped"])
+
+
+def _original_chars(content: bytes):
+    return len(content.decode("utf-8", errors="replace"))  # BOM も 1 文字として数える
+
+
+def test_CRだけの区切りも落としたものに載る(tmp_path):
+    # issue #33 の再現: 元 3 文字・部品 2 文字なのに「落としたもの 0 件」だった
+    content = "A\rB".encode("utf-8")
+    out = reconcile.check(_doc_item(tmp_path, "a.txt", content))
+
+    newline = next(d for d in out["dropped"] if d["type"] == "改行")
+    assert "CR×1" in newline["text"]
+    assert newline["chars"] == 1
+    assert out["reconciled"] is True
+    assert _accounted(out, content) == 3
+
+
+def test_Unicodeの行区切りも落としたものに載る(tmp_path):
+    content = "A B C".encode("utf-8")
+    out = reconcile.check(_doc_item(tmp_path, "a.txt", content))
+
+    newline = next(d for d in out["dropped"] if d["type"] == "改行")
+    assert "U+2028×1" in newline["text"]
+    assert "U+2029×1" in newline["text"]
+    assert newline["chars"] == 2
+    assert _accounted(out, content) == 5
+
+
+def test_splitlinesが切る区切りは全種類数える(tmp_path):
+    # SEPARATORS の表が splitlines の実際の挙動から漏れていないことも、ここで確かめる
+    for sep, name in reconcile.SEPARATORS.items():
+        content = f"前{sep}後".encode("utf-8")
+        assert len(content.decode("utf-8").splitlines()) == 2, name
+
+        out = reconcile.check(_doc_item(tmp_path, "a.txt", content))
+
+        newline = next(d for d in out["dropped"] if d["type"] == "改行")
+        assert f"{name}×1" in newline["text"], name
+        assert newline["chars"] == len(sep), name
+        assert out["reconciled"] is True, name
+        assert _accounted(out, content) == _original_chars(content), name
+
+
+def test_SEPARATORSの表にsplitlinesの区切りが全部ある():
+    # 表に無い区切りで行が切れるなら、その区切りは黙って消える。全 1 文字を総当たりで確かめる
+    import sys
+
+    for cp in range(sys.maxunicode + 1):
+        ch = chr(cp)
+        if len(f"a{ch}b".splitlines()) == 2:
+            assert ch in reconcile.SEPARATORS, f"U+{cp:04X}"
+
+
+def test_部品と落としたものの文字数を足すと元の文字数になる(tmp_path):
+    docs = [
+        "# 題\n\n一つ目。 二つ目！\n",
+        "﻿はい。\r\nいいえ。\r\n",
+        "混ざり\r\n改行\rいろいろ\n  字下げ\x0c次 終わり",
+        "\n\n\n",
+        "",
+    ]
+    for doc in docs:
+        content = doc.encode("utf-8")
+        out = reconcile.check(_doc_item(tmp_path, "a.md", content))
+
+        assert out["reconciled"] is True, repr(doc)
+        assert _accounted(out, content) == _original_chars(content), repr(doc)
+
+
+def test_畳んだあとも文字数の検算が合う(tmp_path):
+    content = (" a\r" * (reconcile.MAX_DROPPED + 200)).encode("utf-8")
+
+    out = reconcile.check(_doc_item(tmp_path, "a.txt", content))
+
+    assert out["dropped"][-1]["type"] == "省略"
+    assert out["reconciled"] is True
+    assert _accounted(out, content) == _original_chars(content)
+
+
+def test_元に無い行を指す部品は不一致として報告する(tmp_path):
+    item = _doc_item(tmp_path, "a.txt", "一行だけ。".encode("utf-8"))
+    item["parts"].append({"type": "文", "line": 99, "text": "幽霊。", "chars": 3})
+
+    out = reconcile.check(item)
+
+    import pipeline
+
+    assert out["reconciled"] is False
+    assert pipeline.has_note(out, "照合不一致")
+
+
 def test_分解が中身を変えていたら不一致として報告する(tmp_path):
     item = _doc_item(tmp_path, "a.txt", "本当の中身。".encode("utf-8"))
     item["parts"][0]["text"] = "違う中身。"  # 分解が壊れたことにする
