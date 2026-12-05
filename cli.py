@@ -7,7 +7,7 @@ from pathlib import Path
 import intake
 import pipeline
 import worker
-from render import visible  # 表示の可視化だけ借りる。部品の登録は子プロセスの中で行う
+from render import decorate, visible, wants_color  # 画面の整えだけ借りる。部品の登録は子プロセスの中で行う
 
 
 MANIFEST_MAX_PER_LEVEL = 3  # 一覧は一行の要約。階層ごとにここまで見せ、残りは件数と文字数に畳む
@@ -82,6 +82,12 @@ def main(argv=None):
         default=worker.TIMEOUT_SECONDS,
         help=f"1 ファイルの分解に許す秒数。超えたら「未完」（既定: {worker.TIMEOUT_SECONDS}）",
     )
+    parser.add_argument(
+        "--color",
+        choices=("auto", "always", "never"),
+        default="auto",
+        help="分解結果を端末で装飾して出すか（既定: auto = 端末に出すときだけ。NO_COLOR があれば出さない）。保存する text は常に素のまま",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -91,10 +97,11 @@ def main(argv=None):
         print(text, end="")
         with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # 写しと同じく排他的に新規作成
             f.write(text)
+        color = wants_color(args.color, sys.stdout)
         for item in manifest:
             if "text" in item:
                 print()
-                print(item["text"], end="")
+                print(decorate(item["text"]) if color else item["text"], end="")
         views = [item["view_file"] for item in manifest if "view_file" in item]
         if views:
             print()

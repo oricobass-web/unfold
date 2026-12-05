@@ -27,6 +27,23 @@ def test_cliが一覧を表示してmanifestを書き出す(tmp_path, capsys):
     assert views[0].as_posix() in out  # 場所は画面に案内される
 
 
+def test_colorは画面だけを装飾し保存するファイルは素のまま(tmp_path, capsys):
+    src = tmp_path / "a.md"
+    src.write_text("# 題\n本文。\n", encoding="utf-8")
+
+    assert cli.main([str(src), "--work", str(tmp_path / "w1"), "--color", "always"]) == 0
+    shown = capsys.readouterr().out
+    assert cli.main([str(src), "--work", str(tmp_path / "w2")]) == 0  # 既定: 端末でなければ装飾しない
+    plain = capsys.readouterr().out
+
+    assert "見出し1:\x1b[1m 題\x1b[0m" in shown
+    assert "\x1b" not in plain
+    saved = [p for p in (tmp_path / "w1").glob("*/*") if p.suffix in (".txt", ".html")]
+    assert len(saved) == 3  # 一覧・text・ビュー
+    for p in saved:
+        assert "\x1b" not in p.read_text(encoding="utf-8")
+
+
 def test_失敗した項目があると開かない案内が出る(tmp_path, capsys, monkeypatch):
     import pipeline
 
