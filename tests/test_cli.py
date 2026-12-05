@@ -44,6 +44,44 @@ def test_colorは画面だけを装飾し保存するファイルは素のまま
         assert "\x1b" not in p.read_text(encoding="utf-8")
 
 
+def test_timeoutは省けば大きさ任せで指定すれば固定(tmp_path, monkeypatch):
+    src = tmp_path / "a.md"
+    src.write_text("x", encoding="utf-8")
+    seen = []
+    monkeypatch.setattr(cli.worker, "run_apart", lambda item, timeout=None: seen.append(timeout) or item)
+
+    assert cli.main([str(src), "--work", str(tmp_path / "w1")]) == 0
+    assert cli.main([str(src), "--work", str(tmp_path / "w2"), "--timeout", "3"]) == 0
+
+    assert seen == [None, 3.0]
+
+
+def test_長く待つかもしれない項目は始める前に知らせる(tmp_path, capsys, monkeypatch):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+
+    def item(name, size, notes=()):
+        return {"source": name, "copy": str(run_dir / "x"), "bytes": size, "kind": "不明", "notes": list(notes)}
+
+    manifest = [
+        item("small.md", 500),
+        item("big.md", 9_600_000),
+        item("huge.md", 50_000_000, notes=[{"type": "大きすぎる", "text": "50000000 bytes"}]),
+    ]
+    monkeypatch.setattr(cli.intake, "take", lambda *a, **k: (manifest, run_dir))
+    monkeypatch.setattr(cli.worker, "run_apart", lambda item, timeout=None: item)
+
+    assert cli.main([str(tmp_path), "--work", str(tmp_path / "w")]) == 0
+    captured = capsys.readouterr()
+
+    assert captured.err == "# 002 を確認中（9600000 bytes、最大 38 秒）…\n"  # 小さいものと、分解しないものは知らせない
+    assert "確認中" not in captured.out  # 一覧（標準出力）には混ぜない
+
+    (run_dir / "manifest.txt").unlink()
+    assert cli.main([str(tmp_path), "--work", str(tmp_path / "w"), "--timeout", "5"]) == 0
+    assert capsys.readouterr().err == ""  # 土台以下に固定したら、長くは待たないので知らせない
+
+
 def test_失敗した項目があると開かない案内が出る(tmp_path, capsys, monkeypatch):
     import pipeline
 

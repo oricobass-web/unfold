@@ -24,14 +24,34 @@ if str(_HERE) not in sys.path:
 
 import pipeline  # noqa: E402
 
-TIMEOUT_SECONDS = 10  # 1 ファイルあたりの既定。cli の --timeout で変更できる
+TIMEOUT_SECONDS = 10  # 1 ファイルあたりの土台。大きさに関わらず、ここまでは待つ
+TIMEOUT_PER_MB = 3  # 大きさに応じて足す幅（1MB あたりの秒数）
+TIMEOUT_MAX_SECONDS = 60  # 天井。どんな大きさでも、1 ファイルにこれ以上は待たない
 
 
-def run_apart(item, timeout=TIMEOUT_SECONDS, _argv=None):
+def time_allowed(item):
+    """項目ひとつに許す秒数: 土台＋大きさに比例する幅。天井で頭打ち。
+
+    時間の上限が固定だと、大きさの上限（10MB）近い文書は細工が無くても時間切れになる
+    （9.6MB の普通の文書で 14 秒）。量に応じて幅を持たせる。
+    物差しは bytes だけ: intake が写した結果から親が自分で確定した数字で、信じてよい。
+    文の数や進み具合は子にしか分からず、子の報告は信じないので物差しにしない
+    （乗っ取られた子が「進んでいる」と言い続ければ、止められなくなる）。
+    """
+    size = item.get("bytes", 0)
+    if not isinstance(size, int) or size < 0:
+        size = 0
+    return min(TIMEOUT_MAX_SECONDS, TIMEOUT_SECONDS + TIMEOUT_PER_MB * size // 1_000_000)
+
+
+def run_apart(item, timeout=None, _argv=None):
     """項目ひとつを子プロセスの枠に通して返す。失敗は「未完」の注記として返す。
 
+    timeout を省くと、大きさに応じた秒数（time_allowed）になる。指定すればその秒数で固定。
     _argv は試験用の差し替え口（遅い子・壊れる子を演じさせる）。
     """
+    if timeout is None:
+        timeout = time_allowed(item)
     argv = _argv or [sys.executable, "-I", str(_HERE / "worker.py")]
     try:
         proc = subprocess.run(
