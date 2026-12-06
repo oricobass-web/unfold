@@ -6,7 +6,7 @@
 
 - リポジトリ作成済み（private で始め、いまは public）: https://github.com/oricobass-web/unfold
 - merge 済み: PR #11（CI）、#14（文書）、#16（枠）、#17（v0.1）、#18（CI 修正: pytest の pythonpath）
-- v0.1 への K のレビュー（別席 tsuzuri の再確認含む）で計 7 件＋表示 1 件を指摘・修正（issue #19、PR #20 merge 済み）。写しと manifest は O_EXCL で排他的に新規作成、bytes は写した結果から確定、という決めごとが残った
+- v0.1 への K のレビュー（別席の再確認含む）で計 7 件＋表示 1 件を指摘・修正（issue #19、PR #20 merge 済み）。写しと manifest は O_EXCL で排他的に新規作成、bytes は写した結果から確定、という決めごとが残った
 - v0.2（detect、PR #21）、v0.3（unfold + render + 枠の組み替え、PR #22）は merge 済み。枠は run() が kind の変化で列を乗り換える方式（K と合意）
 - v0.4（reconcile、PR #23）、MIT ライセンス（PR #24）、可視化なりすまし修正（#25、PR #29）も merge 済み。**リポジトリは public**
 - K との逆手レビューで issue #25〜#28 を起票（#25 は解決済み）。残: #26 資源上限、#27 失敗時の案内、#28 不明に観察結果
