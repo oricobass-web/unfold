@@ -55,20 +55,48 @@ def _classify(run):
     return "記号など"
 
 
+_BLOCK = 64  # 行の突き合わせで、まとめて比べる幅（文字数）
+
+
 def _diff_line(original, rebuilt):
     """rebuilt が original の部分列なら、落ちた文字の並びを (桁, 文字列) で返す。
 
     部分列でなければ None（分解が中身を変えている）。
+    突き合わせ方は、rebuilt の一文字ずつを original の「まだ使っていない所の、いちばん手前」
+    に当てていくもの（元の書き方は tests/test_reconcile.py に仕様として残してある）。
+    長い行では、同じ結果をまとまりごとに出す（#59）: rebuilt を _BLOCK 文字ずつに区切り、
+    そのまとまりが original の今の位置にそのまま在れば、一文字ずつ当てても必ず隣に当たり
+    続けるので、まとめて進める。そのまま無ければ、そのまとまりだけ元の書き方で当てる。
+    _BLOCK 文字以下の短い行は、まとめる得が無いので、元の書き方のまま当てる（区切る手間を
+    足すと、短い切れ目の多い行が何十万もある文書で、元より 1 割遅くなった。別席の計測）。
     """
+    if rebuilt == original:
+        return []  # 何も落としていない行（いちばん多い形）
     drops = []
     i = 0
-    for ch in rebuilt:
-        j = original.find(ch, i)
-        if j < 0:
-            return None
-        if j > i:
-            drops.append((i, original[i:j]))
-        i = j + 1
+    if len(rebuilt) <= _BLOCK:
+        for ch in rebuilt:
+            j = original.find(ch, i)
+            if j < 0:
+                return None
+            if j > i:
+                drops.append((i, original[i:j]))
+            i = j + 1
+        if i < len(original):
+            drops.append((i, original[i:]))
+        return drops
+    for k in range(0, len(rebuilt), _BLOCK):
+        block = rebuilt[k : k + _BLOCK]
+        if original.startswith(block, i):
+            i += len(block)
+            continue
+        for ch in block:
+            j = original.find(ch, i)
+            if j < 0:
+                return None
+            if j > i:
+                drops.append((i, original[i:j]))
+            i = j + 1
     if i < len(original):
         drops.append((i, original[i:]))
     return drops

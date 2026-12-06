@@ -156,3 +156,102 @@ def test_抜粋は頭だけで全文は注記に入らない(tmp_path):
     n = out["notes"][0]
     assert len(n["text"]) == unfold.HEAD_CHARS
     assert n["chars"] == len(url)
+
+
+# --- #59: 速くした書き直しを、元の書き方（仕様）と突き合わせる。結果は一文字も変えない ---
+
+
+def _sentences_spec(line):
+    """文に切る、元の書き方（一文字ずつ足していく）。仕様として残す。"""
+    out, buf = [], ""
+    for ch in line:
+        buf += ch
+        if ch in unfold.SENTENCE_ENDS:
+            out.append(buf.strip())
+            buf = ""
+    if buf.strip():
+        out.append(buf.strip())
+    return out
+
+
+def _actives_spec(line):
+    """活性の当たり、元の書き方（目印を見ずに、どの行でも探し手を全部走らせる）。仕様として残す。"""
+    selected = []
+    for type_, _mark, find in unfold.ACTIVE_PATTERNS:
+        picked = []
+        i = 0
+        for s, e in find(line):
+            while i < len(selected) and selected[i][1] <= s:
+                i += 1
+            if i < len(selected) and selected[i][0] < e:
+                continue
+            picked.append((s, e, type_, line[s : min(e, s + unfold.HEAD_CHARS)]))
+        if picked:
+            selected = sorted(selected + picked)
+    return [(type_, s, e - s, head) for s, e, type_, head in selected]
+
+
+def test_文の切り方は元の書き方と同じ結果になる():
+    import random
+
+    fixed = ["", " ", "。", " 。 ", "あ。い！う", "a!?b", "  x  ", "。。。", "a。 　 ", "終わり無し", "\t！\t"]
+    for line in fixed:
+        assert unfold._sentences(line) == _sentences_spec(line), line
+
+    rng = random.Random(59)
+    letters = "aあ x" + unfold.SENTENCE_ENDS + " \t" + chr(0x3000) + chr(0xA0)  # 全角空白・NBSP も strip が落とす
+    for _ in range(20000):
+        line = "".join(rng.choice(letters) for _ in range(rng.randint(0, 30)))
+        assert unfold._sentences(line) == _sentences_spec(line), line
+
+
+def test_切れ目の無い長い一行も文ひとつになる():
+    line = "a" * 300000
+    assert unfold._sentences(line) == [line]
+    assert unfold._sentences(line + "。" + line) == [line + "。", line]
+
+
+def test_活性の当たりは目印で飛ばしても元の書き方と同じ結果になる():
+    import random
+
+    # 大文字小文字を無視する照合では、長い s（U+017F）やケルビンの記号（U+212A）も s・k に当たる。目印は
+    # 大文字小文字の別が無い記号だけなので、こういう字でも取りこぼさないことを確かめる
+    long_s, kelvin = chr(0x17F), chr(0x212A)
+    pieces = [
+        "<", ">", "[", "]", "(", ")", "!", ":", "//", "://", " ", "a", "x", '"',
+        "script", "SCRIPT", "java" + long_s + "cript:", "javascript:", "JavaScript:",
+        "http", "HTTPS", "https://e.x/", "img ", "iframe", "object", "embed", "A ", kelvin,
+    ]
+    rng = random.Random(59)
+    hits = 0
+    for _ in range(30000):
+        line = "".join(rng.choice(pieces) for _ in range(rng.randint(0, 12)))
+        want = _actives_spec(line)
+        assert unfold._actives(line) == want, line
+        hits += bool(want)
+        # 文書ごとに外した列（目印が文書のどこにも無い探し手を除いたもの）でも同じ
+        live = [p for p in unfold.ACTIVE_PATTERNS if p[1] in line]
+        assert unfold._actives(line, live) == want, line
+    assert hits > 5000  # 当たる行を十分に試している
+
+
+def test_目印は探し手が当たるなら必ず行に在る():
+    # 目印の決め方そのものの確かめ: 当たりの文字列の中に、目印が必ず含まれている
+    samples = [
+        "<script src=x>", "<SCRIPT>", "javascript:alert(1)", "JAVASCRIPT:x", "<iframe src=x>", "<object>",
+        "<embed>", "![図](http://e.x/a.png)", "<img src=x>", "[a](b)", "<a href=x>", "http://e.x", "HTTPS://E.X",
+    ]
+    for line in samples:
+        found = 0
+        for _type, mark, find in unfold.ACTIVE_PATTERNS:
+            for s, e in find(line):
+                assert mark in line[s:e], (mark, line)
+                found += 1
+        assert found, line
+
+
+def test_活性の無い文書は一件も生まない(tmp_path):
+    out = unfold.parse(_item(tmp_path, "a.md", "ただの文。\n二行目！\n".encode("utf-8")))
+
+    assert out["notes"] == []
+    assert [p["text"] for p in out["parts"]] == ["ただの文。", "二行目！"]

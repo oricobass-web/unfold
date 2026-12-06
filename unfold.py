@@ -68,29 +68,37 @@ def _md_link(opener):
 
 # 活性のパターン。危険な順に並べ、先に当たった範囲と重なる後続の当たりは数えない
 # （例: リンクの中の javascript: はスクリプト 1 件であって、リンクとの 2 件ではない）
+#
+# 二つ目の欄は「目印」: その探し手が当たるなら必ず行の中に在る文字（大文字小文字の別が無い
+# 記号だけ）。目印の無い行では探し手を呼ばない。当たりは一つも変わらず、行が何百万もある
+# 文書で、行ごとに 8 本ぜんぶを走らせる手間だけが消える（#59。140 万行で 6.2 秒 → 1 秒未満）
 ACTIVE_PATTERNS = [
-    ("スクリプト", _by_regex(re.compile(r"<script\b[^>]*", re.IGNORECASE))),
-    ("スクリプト", _by_regex(re.compile(r"javascript:[^\s)\"']*", re.IGNORECASE))),
-    ("埋め込み", _by_regex(re.compile(r"<(?:iframe|object|embed)\b[^>]*", re.IGNORECASE))),
-    ("外部参照", _md_link("![")),
-    ("外部参照", _by_regex(re.compile(r"<img\b[^>]*", re.IGNORECASE))),
-    ("リンク", _md_link("[")),
-    ("リンク", _by_regex(re.compile(r"<a\b[^>]*", re.IGNORECASE))),
-    ("リンク", _by_regex(re.compile(r"https?://[^\s)\]>\"']+", re.IGNORECASE))),
+    ("スクリプト", "<", _by_regex(re.compile(r"<script\b[^>]*", re.IGNORECASE))),
+    ("スクリプト", ":", _by_regex(re.compile(r"javascript:[^\s)\"']*", re.IGNORECASE))),
+    ("埋め込み", "<", _by_regex(re.compile(r"<(?:iframe|object|embed)\b[^>]*", re.IGNORECASE))),
+    ("外部参照", "![", _md_link("![")),
+    ("外部参照", "<", _by_regex(re.compile(r"<img\b[^>]*", re.IGNORECASE))),
+    ("リンク", "[", _md_link("[")),
+    ("リンク", "<", _by_regex(re.compile(r"<a\b[^>]*", re.IGNORECASE))),
+    ("リンク", "://", _by_regex(re.compile(r"https?://[^\s)\]>\"']+", re.IGNORECASE))),
 ]
 
 HEAD_CHARS = 40  # 抜粋は頭の数文字だけ。量は chars の札が持つ
 
 
-def _actives(line):
+def _actives(line, patterns=ACTIVE_PATTERNS):
     """一行から活性の当たりを (type, 位置, 長さ, 抜粋) で返す。重なりは危険な側だけ数える。
 
     選ばれた区間は互いに素で開始位置順に保ち、各パターンの当たり（finditer も開始位置順）
     とは同じ向きに歩いて突き合わせる。当たりごとに全区間を見直す形（二乗）にはしない:
     リンクを何万個も並べた一行で時間切れになる（レビュー指摘 F1）。
+    patterns は ACTIVE_PATTERNS か、その順を保った一部（文書のどこにも目印が無いものを
+    先に外した列）。
     """
     selected = []  # (位置, 終わり, type, 抜粋)。開始位置順・互いに素
-    for type_, find in ACTIVE_PATTERNS:
+    for type_, mark, find in patterns:
+        if mark not in line:
+            continue
         picked = []
         i = 0
         for s, e in find(line):
@@ -106,22 +114,27 @@ def _actives(line):
 
 def _active_records(text):
     """全行の活性を (type, 抜粋, 行, 量) の順に生む。note_many に渡す生成器。"""
+    live = [p for p in ACTIVE_PATTERNS if p[1] in text]  # 文書のどこにも目印が無い探し手は、最初に外す
+    if not live:
+        return
     for lineno, line in enumerate(text.splitlines(), start=1):
-        for type_, _, length, head in _actives(line):
+        for type_, _, length, head in _actives(line, live):
             yield (type_, head, lineno, length)
 
 
+# 文ひとつ: 終わり記号までの一続き（記号を含む）。または、終わり記号の無い行末の残り
+_SENTENCE = re.compile("[^{0}]*[{0}]|[^{0}]+".format(re.escape(SENTENCE_ENDS)))
+
+
 def _sentences(line):
-    """一行を文に切る。終わり記号は文に含める。"""
-    out, buf = [], ""
-    for ch in line:
-        buf += ch
-        if ch in SENTENCE_ENDS:
-            out.append(buf.strip())
-            buf = ""
-    if buf.strip():
-        out.append(buf.strip())
-    return out
+    """一行を文に切る。終わり記号は文に含める。
+
+    一文字ずつ足していく元の書き方（tests/test_unfold.py に仕様として残してある）と同じ
+    結果を、正規表現ひとつで出す（#59。切れ目の無い 960 万文字の一行で 3.9 秒 → 0.1 秒未満）。
+    終わり記号で終わる一続きは前後の空白を落として必ず文になり、行末の残りは空白だけなら
+    文にしない。
+    """
+    return [s for s in (m.strip() for m in _SENTENCE.findall(line)) if s]
 
 
 @pipeline.part("unfold")
