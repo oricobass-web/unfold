@@ -49,6 +49,18 @@ def visible(s):
     return "".join(out)
 
 
+def defuse(text):
+    """組み上がった text を、画面に出す直前に親の手で無害にする（#35）。行の切れ目（LF）だけ通す。
+
+    text は子プロセスが組んだもので、可視化も子がしている。子の報告は信じないので、出口で
+    もう一度見る: 表示できない文字が残っていたら \\uXXXX にする。普通は変える所が無い。
+    visible() と違い、記号 \\ は触らない（子が可視化した結果を二重に変えないため）。
+    """
+    if text.replace("\n", "").isprintable():
+        return text
+    return "".join(ch if ch == "\n" or ch.isprintable() else "\\u{:04x}".format(ord(ch)) for ch in text)
+
+
 def _paint(style, s):
     return f"{style}{s}{_RESET}" if s else s
 

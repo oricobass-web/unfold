@@ -7,7 +7,7 @@ from pathlib import Path
 import intake
 import pipeline
 import worker
-from render import decorate, visible, wants_color  # 画面の整えだけ借りる。部品の登録は子プロセスの中で行う
+from render import decorate, defuse, visible, wants_color  # 画面の整えだけ借りる。部品の登録は子プロセスの中で行う
 
 
 MANIFEST_MAX_PER_LEVEL = 3  # 一覧は一行の要約。階層ごとにここまで見せ、残りは件数と文字数に畳む
@@ -52,7 +52,7 @@ def format_manifest(manifest, run_dir):
         notes = _notes_text(item)
         note = f"  <{visible(notes)}>" if notes else ""
         lines.append(
-            f"{i:03d}  {item['kind']}  {item['bytes']:>10} bytes{note}  {visible(Path(item['source']).as_posix())}"
+            f"{i:03d}  {visible(item['kind'])}  {item['bytes']:>10} bytes{note}  {visible(Path(item['source']).as_posix())}"
         )
         if any(pipeline.NOTE_TYPES.get(n["type"]) == "失敗" for n in item.get("notes", [])):
             failed.append(f"{i:03d}")
@@ -119,7 +119,8 @@ def main(argv=None):
         for item in manifest:
             if "text" in item:
                 print()
-                print(decorate(item["text"]) if color else item["text"], end="")
+                text_ = defuse(item["text"])  # 可視化を子任せにしない（#35）
+                print(decorate(text_) if color else text_, end="")
         views = [item["view_file"] for item in manifest if "view_file" in item]
         if views:
             print()
