@@ -21,7 +21,7 @@ _BOLD_RED = "\x1b[1;31m"
 _RESET = "\x1b[0m"
 
 _LABEL_STYLES = {"スクリプト": _RED, "埋め込み": _RED, "外部参照": _YELLOW, "リンク": _CYAN}
-_LABEL_STYLES.update({t: _MAGENTA for t in pipeline.HIDDEN_TYPES})  # 隠れた部位（#13）は紫
+_LABEL_STYLES.update({t: _MAGENTA for t in pipeline.HIDDEN_TYPES + pipeline.BREAKDOWN_TYPES})  # 隠れた部位（#13）は紫
 _LABEL_STYLES.update({t: _YELLOW for t in pipeline.UNCLEAR_TYPES})  # 見分けられないもの（#13）は黄
 
 # render が書く一件一行の形: 場所（L 行 [C 桁]／全体）、種類、中身
@@ -172,6 +172,11 @@ def hidden_lines(item):
         f = pipeline.folded(item, (type_,))
         if f:
             lines.append(f"ほか {type_} {f['count']} 件（計 {f['chars']} 文字）")
+    # 内訳（#66）: 畳んだ分も含めた文書全体を、符号ごとの個数と最初の数か所の行で言い直す。
+    # 上と同じ文字の数え直しなので、見出しの件数・文字数には足していない
+    for n in item.get("notes", []):
+        if n["type"] in pipeline.BREAKDOWN_TYPES:
+            lines.append(f"L{n.get('line', 0):>4} {n['type']}: {visible(n['text'])}")
     return lines
 
 
