@@ -112,6 +112,28 @@ def test_一覧の注記は階層ごとの上限で畳まれる():
     assert "[観察] ほか 2 件（計 20 文字）" in text
 
 
+def test_子の返事に残った制御文字は画面にも一覧にも生で出ない(tmp_path, capsys, monkeypatch):
+    # 形は正しいが中身が悪い返事（#35）。可視化は子任せにせず、出す直前に親がもう一度見る
+    src = tmp_path / "a.md"
+    src.write_text("x", encoding="utf-8")
+    esc, bel = chr(27), chr(7)
+    lie = {"kind": "文書" + esc + "[31m", "text": "## 偽" + esc + "[2J" + esc + "]0;x" + bel + "\r\n二行目\n"}
+    monkeypatch.setattr(cli.worker, "run_apart", lambda item, timeout=None: {**item, **lie})
+
+    for n, color in enumerate(("never", "always")):
+        work = tmp_path / f"w{n}"
+        assert cli.main([str(src), "--work", str(work), "--color", color]) == 0
+        out = capsys.readouterr().out
+        saved = list(work.glob("*/manifest.txt"))[0].read_text(encoding="utf-8")
+
+        assert bel not in out and "\r" not in out
+        assert esc + "[2J" not in out and esc + "]0" not in out and esc + "[31m" not in out
+        if color == "never":
+            assert esc not in out  # 装飾しないときは、エスケープは一つも出ない
+        assert esc not in saved
+        assert "二行目" in out  # 行の切れ目は残る
+
+
 def test_制御文字入りの名前は可視化される():
     assert cli.visible("a\x1b[31mb") == "a\\u001b[31mb"
 

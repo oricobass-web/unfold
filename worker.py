@@ -6,8 +6,9 @@
 決めごと（issue #5 のコメント参照）:
 - 親子の受け渡しは文字（JSON）だけ。pickle のような「受けた瞬間に動く」形式は使わない
 - 子は -I（隔離モード）で起動し、作業ディレクトリも work/ の外。差し込みモジュールを拾わない
-- 子の報告も信じない: JSON として読むだけ。乗っ取られた子にできるのは嘘の報告までで、
-  親でのコード実行には至らない（被害範囲は「誤報告まで」）
+- 子の報告も信じない: JSON として読み、親の表示が読める形かを確かめてから、親が使う札だけを
+  受け取る（_accept、#35）。決まりに合わない返事は「未完」。乗っ取られた子にできるのは
+  嘘の報告までで、親でのコード実行にも、親の停止にも至らない（被害範囲は「誤報告まで」）
 - 時間切れ・異常終了は「未完」の注記になり、項目は分解されないまま一覧に残る
 """
 
@@ -60,6 +61,7 @@ def run_apart(item, timeout=None, _argv=None):
             capture_output=True,
             text=True,
             encoding="utf-8",
+            errors="replace",  # 読めないバイトで親が落ちない。置換文字になり、JSON として読めなければ未完
             timeout=timeout,
             cwd=str(_HERE),  # work/ の中では動かさない
         )
@@ -69,11 +71,98 @@ def run_apart(item, timeout=None, _argv=None):
         return pipeline.note(item, "未完", f"異常終了（exit {proc.returncode}）")
     try:
         out = json.loads(proc.stdout)
-    except ValueError:
+    except (ValueError, RecursionError):  # 括弧を何万重にも重ねた返事は RecursionError になる
         out = None
     if not isinstance(out, dict):
         return pipeline.note(item, "未完", "子の返事が JSON として読めない")
-    return out
+    return _accept(item, out)
+
+
+# 子が書いてよい札。親はこれだけを受け取り、他は元の項目（親が自分で確定した札）のまま使う
+_NOTE_KEYS = {"type", "text", "line", "chars"}
+# 子が書き出すファイル。場所は子の言い分を使わず、親が写しの場所から自分で組み立てる
+_OUTPUT_FILES = {"text_file": ".text.txt", "view_file": ".view.html"}
+
+
+def _is_count(v):
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+def _notes_problem(item, out):
+    """注記まわりの札が、親の表示がそのまま読める形か。おかしければ札の名前を返す。"""
+    notes = out.get("notes")
+    if not isinstance(notes, list):
+        return "notes"
+    mine = item.get("notes", [])
+    if notes[: len(mine)] != mine:
+        return "notes"  # 親が付けた注記（大きすぎる、など）を子が消したり書き換えたりしている
+    kept = {}
+    for n in notes:
+        if not isinstance(n, dict) or not set(n) <= _NOTE_KEYS:
+            return "notes"
+        if not isinstance(n.get("type"), str) or not isinstance(n.get("text"), str):
+            return "notes"  # 型を先に見る: 文字でない type（リストなど）は、表を引くだけで落ちる
+        if n["type"] not in pipeline.NOTE_TYPES:
+            return "notes"
+        if any(k in n and not _is_count(n[k]) for k in ("line", "chars")):
+            return "notes"
+        kept[n["type"]] = kept.get(n["type"], 0) + 1
+    if any(c > pipeline.MAX_NOTES_PER_TYPE for c in kept.values()):
+        return "notes"
+    for key, names in (("notes_overflow", pipeline.NOTE_LEVELS), ("notes_overflow_types", pipeline.NOTE_TYPES)):
+        folded = out.get(key, {})
+        if not isinstance(folded, dict):
+            return key
+        for name, o in folded.items():
+            if name not in names or not isinstance(o, dict) or set(o) != {"count", "chars"}:
+                return key
+            if not (_is_count(o["count"]) and _is_count(o["chars"])):
+                return key
+    return None
+
+
+def _accept(item, out):
+    """子の返事を確かめ、親が使う札だけを元の項目に載せて返す。おかしければ「未完」。
+
+    読むのは人なので、確かめるのは三つだけ（#35）: 親が落ちないこと、読む人の画面に
+    生の制御文字が届かないこと、おかしかったら「どの札が」と文字で言うこと。
+    - 親が自分で確定した札（source・copy・bytes）は、子の返事を見ずに元の値を使う
+    - 子から受け取るのは kind・注記・text だけ。親の表示が読める形かを確かめる
+    - 書き出したファイルの場所は、親が写しの場所から組み立てる。在ることも確かめる
+    - 一つでもおかしければ、項目ごと「未完」にする: 決まりを外した子の、残りの報告は信用しない
+    中身の嘘（観察を消す、「一致」と言い張る）は、ここでは見抜けない（被害範囲は「誤報告まで」）。
+    生の制御文字は、出す直前に親が可視化する（cli）。
+    """
+
+    def refuse(tag):
+        return pipeline.note(item, "未完", f"子の返事が決まりに合わない（{tag}）")
+
+    kind = out.get("kind")
+    if not isinstance(kind, str) or kind not in pipeline.ROUTES:
+        return refuse("kind")
+    tag = _notes_problem(item, out)
+    if tag:
+        return refuse(tag)
+    if "text" in out and not isinstance(out["text"], str):
+        return refuse("text")
+
+    accepted = {**item, "kind": kind, "notes": out["notes"]}
+    for key in ("notes_overflow", "notes_overflow_types", "text"):
+        if key in out:
+            accepted[key] = out[key]
+    for key, suffix in _OUTPUT_FILES.items():
+        if key not in out:
+            continue
+        try:
+            copy = Path(item["copy"])
+            path = copy.parent / f"{copy.stem}{suffix}"
+            found = path.is_file()
+        except (KeyError, TypeError, ValueError, OSError):
+            found = False
+        if not found:
+            return refuse(key)  # 書き出したと言うのに、決まった場所に無い
+        accepted[key] = str(path)
+    return accepted
 
 
 def _child_main():
