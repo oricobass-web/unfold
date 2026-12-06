@@ -200,3 +200,81 @@ def test_落としたものの一覧は上限で畳まれる(tmp_path):
 def test_分解されていない項目は素通し(tmp_path):
     item = {"source": "a.bin", "copy": str(tmp_path / "x"), "kind": "不明", "notes": []}
     assert reconcile.check(item) == item
+
+
+# --- #59: 速くした書き直しを、元の書き方（仕様）と突き合わせる。結果は一文字も変えない ---
+
+
+def _diff_line_spec(original, rebuilt):
+    """行の突き合わせ、元の書き方（一文字ずつ、いちばん手前に当てる）。仕様として残す。"""
+    drops = []
+    i = 0
+    for ch in rebuilt:
+        j = original.find(ch, i)
+        if j < 0:
+            return None
+        if j > i:
+            drops.append((i, original[i:j]))
+        i = j + 1
+    if i < len(original):
+        drops.append((i, original[i:]))
+    return drops
+
+
+def test_行の突き合わせは元の書き方と同じ結果になる():
+    import random
+
+    fixed = [
+        ("", ""), ("a", "a"), ("a", ""), ("", "a"), (" a ", "a"), ("a ab", "ab"), ("abab", "bb"),
+        ("# 題", "#題"), ("x。 y", "x。y"), ("abc", "abd"), ("abc", "abcd"), ("aaa", "aaaa"), ("ab", "ba"),
+    ]
+    for original, rebuilt in fixed:
+        assert reconcile._diff_line(original, rebuilt) == _diff_line_spec(original, rebuilt), (original, rebuilt)
+
+    rng = random.Random(59)
+    for n in range(30000):
+        original = "".join(rng.choice("ab #。" + chr(0x3000)) for _ in range(rng.randint(0, 40)))
+        # 元の行から、一続きずつ残したり落としたりして作る（分解が実際に作る形）
+        rebuilt, keep = [], True
+        for ch in original:
+            if rng.random() < 0.2:
+                keep = not keep
+            if keep:
+                rebuilt.append(ch)
+        rebuilt = "".join(rebuilt)
+        if n % 5 == 0 and rebuilt:  # 部分列でなくなる形も混ぜる（一文字を差し替える・足す）
+            at = rng.randrange(len(rebuilt))
+            rebuilt = rebuilt[:at] + rng.choice("abZ") + rebuilt[at + rng.randint(0, 1) :]
+        assert reconcile._diff_line(original, rebuilt) == _diff_line_spec(original, rebuilt), (original, rebuilt)
+
+
+def test_まとまりの境目をまたぐ行でも元の書き方と同じ結果になる():
+    import random
+
+    # まとめて比べる幅（_BLOCK）の前後の長さと、境目ちょうどに切れ目が来る形を重点的に試す
+    rng = random.Random(590)
+    block = reconcile._BLOCK
+    for _ in range(4000):
+        pieces = []
+        for _ in range(rng.randint(1, 5)):
+            pieces.append(rng.choice((" ", "  ", "#", "")))
+            pieces.append("".join(rng.choice("ab") for _ in range(rng.choice((1, block - 1, block, block + 1, 2 * block, 150)))))
+        pieces.append(rng.choice(("", " ", "   ")))
+        original = "".join(pieces)
+        rebuilt = "".join(p for p in pieces if p.strip() and p != "#")
+        if rng.random() < 0.2 and rebuilt:  # 部分列でなくなる形
+            at = rng.randrange(len(rebuilt))
+            rebuilt = rebuilt[:at] + "Z" + rebuilt[at + 1 :]
+        assert reconcile._diff_line(original, rebuilt) == _diff_line_spec(original, rebuilt), (original, rebuilt)
+
+
+def test_長い行でも結果は同じで落としたものの場所も合う():
+    body = "あ" * 200000
+    original = "  " + body + "。  " + body + "  "
+    rebuilt = body + "。" + body
+
+    drops = reconcile._diff_line(original, rebuilt)
+
+    assert drops == [(0, "  "), (200003, "  "), (400005, "  ")]
+    assert reconcile._diff_line(body, body) == []
+    assert reconcile._diff_line(body, body + "い") is None
