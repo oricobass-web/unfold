@@ -7,6 +7,8 @@
 
 どの文書でも拾うもの:
 - 見えない文字: 字形を持たない文字（表示順の制御、ゼロ幅、制御文字など）。連続は一件にまとめる
+- 見えない文字の内訳: 上の注記が上限で畳まれたときだけ出す。文書全体を符号ごとに数え直し、
+  個数と最初の数か所の行を言う（#66。同じ符号を並べて、後ろの別の符号の場所を埋もれさせない）
 - 見えない行区切り: LF・CRLF 以外で行を切る文字（CR 単独、VT、FF、NEL、U+2028 など）。
   分解は行に切った後の中身しか見ないので、区切りそのものはここでしか拾えない
 
@@ -35,11 +37,13 @@ Markdown（.md）でだけ拾うもの。どれも、描画すると姿が変わ
 - 紛らわしい空白、似た字形、UTF-8 として読めなかったバイト（別の部品で扱う）
 """
 
+import collections
 import functools
 import html
 import html.entities
 import itertools
 import re
+import unicodedata
 from pathlib import Path
 
 import pipeline
@@ -87,6 +91,18 @@ _SAME = re.compile(r"(.)\1*", re.DOTALL)  # 同じ文字の連続
 HEAD_GROUPS = 4  # 見えない文字の抜粋は、頭の数種類まで。量は chars の札が持つ
 HEAD_CHARS = 40  # コメントの抜粋は頭の数文字だけ
 HEAD_REFS = 12  # 文字参照の抜粋は、連続の頭の数個まで
+HEAD_LINES = 3  # 内訳の場所は、最初の数か所まで
+
+# 見えない文字の内訳（#66）。見えない文字の注記が上限で畳まれたときだけ出す
+BREAKDOWN = pipeline.BREAKDOWN_TYPES[0]
+# 内訳は符号ごとに一件。ただし符号の多い範囲は、範囲で一件にまとめる: 符号ごとにすると、
+# 内訳そのものが上限を超えて畳まれ、埋もれが一段深くなるだけになる（閉じた一覧の符号は
+# 四千を超える）。まとめた後の件数が上限に収まることは試験が見張る。
+# 制御文字は、分解の text の中でも可視化されて見える。タグ文字は、並びで文字を運ぶもの
+_BLOCKS = (
+    ("制御文字", ((0x00, 0x08), (0x0E, 0x1F), (0x7F, 0x9F))),
+    ("タグ文字・異体字セレクタ補助", ((0xE0000, 0xE0FFF),)),
+)
 
 BASE_TYPES = ("見えない文字", "見えない行区切り", "コメント")  # _scan が数える種類
 MD_TYPES = ("文字参照", "フロントマター", "参照定義", "隠す指定", "タグの属性")  # _scan_md が数える種類
@@ -231,6 +247,64 @@ def _scan(text, is_md):
                 extra["コメント"][1] += chars
                 nxt = None
     return records, extra
+
+
+def _code(ch):
+    return "U+{:04X}".format(ord(ch))
+
+
+def _block_of(ch):
+    """その文字が入る範囲（_BLOCKS）の番号。どれにも入らなければ None。"""
+    code = ord(ch)
+    for i, (_, spans) in enumerate(_BLOCKS):
+        if any(a <= code <= b for a, b in spans):
+            return i
+    return None
+
+
+def _breakdown(text):
+    """見えない文字の内訳の記録の列: 符号ごとに一件（個数と、最初の数か所の行）。
+
+    見えない文字の注記は連続ごとに一件で、種類の枠は一つ。同じ符号を上限まで並べると、
+    その後ろに在る別の符号は、何の符号か・どこかが畳まれて数だけになる（#66）。畳まれた
+    ときに、文書全体を符号ごとに数え直して出す。個数の合計は、見えない文字の全量
+    （注記＋畳んだ分）と必ず合う。
+    符号の多い範囲（_BLOCKS）は範囲で一件。中の符号は、少ない順に頭の数種類まで。
+    """
+    counts = collections.Counter("".join(_INVISIBLE.findall(text)))
+    for ch in _ENDS:
+        counts.pop(ch, None)  # 行を切る文字は「見えない行区切り」が数える
+    groups = collections.defaultdict(list)  # 符号（単独）か範囲の番号 → [(文字, 個数)]
+    for ch, n in counts.items():
+        block = _block_of(ch)
+        groups[ch if block is None else block].append((ch, n))
+
+    found = []  # (位置, キー)。キーごとに最初の数か所
+    for key, members in groups.items():
+        total = sum(n for _, n in members)
+        pattern = re.compile("[" + "".join(re.escape(ch) for ch, _ in members) + "]")
+        for m in itertools.islice(pattern.finditer(text), min(total, HEAD_LINES)):
+            found.append((m.start(), key))
+    lines, where = _Lines(text), collections.defaultdict(list)
+    for pos, key in sorted(found, key=lambda f: f[0]):
+        where[key].append(lines.at(pos))
+
+    records = []
+    for key, members in groups.items():
+        total = sum(n for _, n in members)
+        at = ", ".join(f"L{x}" for x in where[key]) + (" ほか" if total > len(where[key]) else "")
+        if isinstance(key, str):
+            name = unicodedata.name(key, "")
+            what = _code(key) + (f" {name}" if name else "")
+        else:
+            label, spans = _BLOCKS[key]
+            span = "・".join(f"U+{a:04X}–U+{b:04X}" for a, b in spans)
+            rare = sorted(members, key=lambda m: (m[1], m[0]))  # 少ない順（埋もれやすい方を先に）
+            kinds = " ".join(_code(ch) + (f"×{n}" if n > 1 else "") for ch, n in rare[:HEAD_GROUPS])
+            more = " …" if len(rare) > HEAD_GROUPS else ""
+            what = f"{label}（{span}）{len(members)} 種類: {kinds}{more}"
+        records.append((BREAKDOWN, f"{what} ×{total}（{at}）", where[key][0], total))
+    return sorted(records, key=lambda r: (r[2], r[1]))
 
 
 def _shown(decoded):
@@ -417,4 +491,8 @@ def observe(item):
     item = pipeline.note_many(item, records)
     for type_, (count, chars) in extra.items():
         item = pipeline.note_folded(item, type_, count, chars)
+    if extra["見えない文字"][0]:
+        # 畳まれた分の「何の符号が・どこに」を、符号ごとの内訳で残す（#66）。
+        # 畳まれていなければ、全部の場所が注記に出ているので要らない
+        item = pipeline.note_many(item, _breakdown(text))
     return item

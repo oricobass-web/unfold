@@ -20,6 +20,8 @@ def _notes_text(item):
     shown = {}
     folded = {}
     for n in pipeline.sorted_notes(item):
+        if n["type"] in pipeline.BREAKDOWN_TYPES:
+            continue  # 内訳は、畳んだ分の数え直し。一覧の「ほか」に足すと同じ文字を二度数える。詳細は text と HTML に出る
         level = pipeline.NOTE_TYPES.get(n["type"], "警告")
         if shown.get(level, 0) >= MANIFEST_MAX_PER_LEVEL:
             f = folded.setdefault(level, {"count": 0, "chars": 0})
