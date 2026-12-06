@@ -54,18 +54,41 @@ def _looks_binary(head):
     return control / len(head) > 0.05
 
 
+def _suffix_as_written(name):
+    """名前の拡張子を、書かれた綴りのまま返す。無ければ ""。
+
+    種類の仮決め（_kind_by_ext）は小文字にして比べるが、観察は見たままを書く（#41）。
+    `a.XYZ` は `.XYZ`。`file.` のように点で終わる名前は、点だけの拡張子 `.` として言う
+    （Path.suffix は末尾の点を拡張子に数えず、何も無かったことになる）。
+    """
+    name = Path(name).name
+    if name.endswith(".") and name.strip("."):
+        return "."
+    return Path(name).suffix
+
+
 def _observe_unknown(out, head):
     """「不明」に鑑定の観察を付ける。鑑定しきれなくても、受け取った人が次の行動
-    （捨てる・隔離して調べる・送り主に聞く）を選べる材料は必ず出す（#28）。"""
-    suffix = Path(out["source"]).suffix.lower()
-    out = pipeline.note(out, "拡張子", suffix if suffix else "（なし）")
+    （捨てる・隔離して調べる・送り主に聞く）を選べる材料は必ず出す（#28）。
+
+    判定の言葉は書かず、見た事実だけを書く（#41）: 「文字らしい」は、頭が zip や PDF の
+    ファイルにも付き、「安全な文書」と読まれる口になる。数えたものをそのまま言う。
+    量（chars）は、見た対象の量にそろえる: 拡張子は拡張子の字数、ほかは見たバイト数。
+    観察は三つまで: 不明は分解に進まないので、一覧の一行だけが見え場で、そこに並ぶのは
+    階層ごとに cli.MANIFEST_MAX_PER_LEVEL 件まで。四つ目を足すと黙って畳まれる
+    （tests/test_detect.py が見張っている）。
+    """
+    suffix = _suffix_as_written(out["source"])
+    out = pipeline.note(out, "拡張子", suffix if suffix else "（なし）", chars=len(suffix))
     if head:
         shown = head[:MAGIC_SHOWN]
         out = pipeline.note(out, "マジックバイト", " ".join(f"{b:02x}" for b in shown), chars=len(shown))
-        feel = "バイナリらしい" if _looks_binary(head) else "文字らしい"
+        nul = head.count(0)
+        control = sum(1 for b in head if 0 < b < 0x20 and b not in (0x09, 0x0A, 0x0D))
+        seen = f"頭 {len(head)} バイト中、NUL {nul} 個・ほかの制御文字 {control} 個"
     else:
-        feel = "空（0 バイト）"
-    return pipeline.note(out, "バイナリらしさ", feel)
+        seen = "空（0 バイト）"
+    return pipeline.note(out, "バイナリらしさ", seen, chars=len(head))
 
 
 @pipeline.part("detect")
