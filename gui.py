@@ -10,11 +10,17 @@ Python 標準の tkinter の薄い前面。処理は cli と同じ道筋
 - tkinter は main() の中でだけ読み込む。import gui だけでは画面の部品に触らず、
   画面の無い環境（CI）でも表示用の整形の試験が回る
 
+見た目は夜空（K の希望、2026-12-10）: 半透明の曇りガラスと天体モチーフ。
+曇りガラスは Windows の合成（DWM）の acrylic を ctypes で頼み、効かない環境では
+窓の半透明だけに落とす。どちらも見た目だけの処理で、落ちても道具の動きに触らない。
+
 この一枚に入れないもの（要るなら次の issue）: --work / --max-bytes / --timeout の設定、
 結果の検索・並べ替え、ドラッグ＆ドロップ（標準の tkinter に無い）。
 """
 
 import queue
+import random
+import sys
 import threading
 import webbrowser
 from pathlib import Path
@@ -25,6 +31,20 @@ import worker
 from render import defuse, visible
 
 POLL_MS = 100  # 別スレッドからの知らせを拾う間隔
+
+# 夜空の配色
+NIGHT = "#0b1026"   # 空
+PANEL = "#141b3d"   # 窓ガラス（欄の下地）
+FIELD = "#0e1534"   # 文字の下地
+INK = "#dfe6ff"     # 文字
+DIM = "#8fa0d0"     # 控えめな文字
+GOLD = "#f5d998"    # 星明かり（ボタン・月）
+SELECT = "#2a3568"  # 選択
+STAR_COLORS = ("#ffffff", "#cfd9ff", "#9fb6ff", GOLD)
+
+_rng = random.Random(70)  # issue の番号。毎回同じ夜空になる
+STARS = [(_rng.random(), _rng.random(), _rng.choice((1, 1, 1, 2)), _rng.choice(STAR_COLORS)) for _ in range(110)]
+SPARKS = [(_rng.random(), _rng.random(), _rng.choice(STAR_COLORS)) for _ in range(8)]
 
 
 def item_row(number, item):
@@ -50,22 +70,102 @@ def item_text(item):
     return "（この項目に分解結果は無い。種類と注記は一覧のとおり）\n"
 
 
-def main():
+def _frost(root):
+    """曇りガラス。Windows なら DWM に acrylic のぼかしを頼み、だめなら半透明だけ。
+
+    見た目だけの処理。どの段で失敗しても黙って素の窓のままにする（道具の動きに触らない）。
+    """
+    try:
+        root.attributes("-alpha", 0.94)
+    except Exception:
+        pass
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        class _Accent(ctypes.Structure):
+            _fields_ = [("state", ctypes.c_int), ("flags", ctypes.c_int),
+                        ("color", ctypes.c_uint), ("anim", ctypes.c_int)]
+
+        class _Data(ctypes.Structure):
+            _fields_ = [("attribute", ctypes.c_int), ("data", ctypes.c_void_p),
+                        ("size", ctypes.c_size_t)]
+
+        root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+        # 4 = acrylic のぼかし。色は AABBGGRR で、夜空の紺に薄い墨を混ぜたもの
+        accent = _Accent(4, 2, 0xCC26100B, 0)
+        data = _Data(19, ctypes.cast(ctypes.pointer(accent), ctypes.c_void_p), ctypes.sizeof(accent))
+        ctypes.windll.user32.SetWindowCompositionAttribute(hwnd, ctypes.byref(data))
+    except Exception:
+        pass
+
+
+def _paint_sky(canvas):
+    """上の帯に夜空を描く: 星と三日月。星の置き場所は決め打ちの種で、毎回同じ空になる。"""
+    canvas.delete("all")
+    w = max(canvas.winfo_width(), 400)
+    h = int(canvas["height"])
+    for fx, fy, r, color in STARS:
+        x, y = fx * w, fy * h
+        canvas.create_oval(x - r, y - r, x + r, y + r, fill=color, outline="")
+    for fx, fy, color in SPARKS:
+        canvas.create_text(fx * w, fy * h, text="✦", fill=color, font=("TkDefaultFont", 7))
+    # 三日月: 明るい円に、空の色の円を重ねて欠けを作る
+    mx, my, mr = w - 70, h / 2, 22
+    canvas.create_oval(mx - mr, my - mr, mx + mr, my + mr, fill="#f4edd8", outline="")
+    canvas.create_oval(mx - mr + 12, my - mr - 6, mx + mr + 12, my + mr - 6, fill=NIGHT, outline="")
+    canvas.create_text(16, h - 14, text="unfold ✦ 開く前に、ほどいて読む", fill=DIM, anchor="w")
+
+
+def _night_style(root, ttk):
+    """ttk の部品を夜空の配色にそろえる。"""
+    style = ttk.Style(root)
+    style.theme_use("clam")
+    root.configure(bg=NIGHT)
+    style.configure(".", background=NIGHT, foreground=INK)
+    style.configure("TFrame", background=NIGHT)
+    style.configure("TLabel", background=NIGHT, foreground=INK)
+    style.configure("Status.TLabel", background=NIGHT, foreground=DIM)
+    style.configure("TButton", background=PANEL, foreground=GOLD, borderwidth=1, focusthickness=1)
+    style.map("TButton",
+              background=[("active", SELECT), ("disabled", NIGHT)],
+              foreground=[("disabled", "#55608a")])
+    style.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=INK,
+                    rowheight=24, borderwidth=0)
+    style.configure("Treeview.Heading", background="#0e1430", foreground=DIM, borderwidth=0)
+    style.map("Treeview", background=[("selected", SELECT)], foreground=[("selected", "#ffffff")])
+    style.configure("TPanedwindow", background=NIGHT)
+    for name in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
+        style.configure(name, background=PANEL, troughcolor=NIGHT, borderwidth=0, arrowcolor=DIM)
+
+
+def main(argv=None):
     import tkinter as tk
     from tkinter import filedialog, ttk
 
+    argv = sys.argv[1:] if argv is None else argv
+
     root = tk.Tk()
-    root.title("unfold")
-    root.geometry("980x680")
+    root.title("unfold ✦")
+    root.geometry("1000x700")
+    _night_style(root, ttk)
+    _frost(root)
 
     q = queue.Queue()
     state = {"manifest": [], "running": False}
 
-    # --- 上: 入力の選択と実行 -------------------------------------------------
+    # --- 夜空の帯 -------------------------------------------------------------
+    sky = tk.Canvas(root, height=84, bg=NIGHT, highlightthickness=0)
+    sky.pack(fill="x")
+    sky.bind("<Configure>", lambda _e: _paint_sky(sky))
+
+    # --- 入力の選択と実行 -----------------------------------------------------
     top = ttk.Frame(root, padding=8)
     top.pack(fill="x")
     picked = tk.StringVar(value="")
-    shown_path = ttk.Label(top, text="（ファイルかフォルダを選ぶ）")
+    shown_path = ttk.Label(top, text="（ファイルかフォルダを選ぶ）", style="Status.TLabel")
 
     def pick_file():
         p = filedialog.askopenfilename(title="ほどくファイルを選ぶ")
@@ -84,11 +184,11 @@ def main():
 
     ttk.Button(top, text="ファイルを選ぶ", command=pick_file).pack(side="left")
     ttk.Button(top, text="フォルダを選ぶ", command=pick_dir).pack(side="left", padx=(4, 8))
-    run_button = ttk.Button(top, text="ほどく", state="disabled")
+    run_button = ttk.Button(top, text="✦ ほどく", state="disabled")
     run_button.pack(side="left")
     shown_path.pack(side="left", padx=8)
 
-    status = ttk.Label(root, text="", padding=(8, 0))
+    status = ttk.Label(root, text="", padding=(8, 0), style="Status.TLabel")
     status.pack(fill="x")
 
     # --- 中: 一覧 / 下: 分解結果 ----------------------------------------------
@@ -108,9 +208,11 @@ def main():
     panes.add(bottom, weight=3)
     bar = ttk.Frame(bottom)
     bar.pack(fill="x")
-    view_button = ttk.Button(bar, text="ビューをブラウザで開く", state="disabled")
+    view_button = ttk.Button(bar, text="☾ ビューをブラウザで開く", state="disabled")
     view_button.pack(side="left", pady=(0, 4))
-    body = tk.Text(bottom, wrap="none", font="TkFixedFont", state="disabled")
+    body = tk.Text(bottom, wrap="none", font="TkFixedFont", state="disabled",
+                   bg=FIELD, fg=INK, insertbackground=GOLD, selectbackground=SELECT,
+                   highlightthickness=0, borderwidth=0, padx=8, pady=6)
     ys = ttk.Scrollbar(bottom, orient="vertical", command=body.yview)
     xs = ttk.Scrollbar(bottom, orient="horizontal", command=body.xview)
     body.config(yscrollcommand=ys.set, xscrollcommand=xs.set)
@@ -201,6 +303,10 @@ def main():
 
     tree.bind("<<TreeviewSelect>>", on_select)
     view_button.config(command=open_view)
+
+    if argv:
+        set_picked(argv[0])
+        start()  # パス付きで起動されたら、選ぶ手間を飛ばしてすぐほどく
 
     root.after(POLL_MS, poll)
     root.mainloop()
