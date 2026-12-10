@@ -21,6 +21,7 @@
 ```
 unfold/
   cli.py            引数の受け取りと、枠の呼び出しだけ。処理は書かない
+  gui.py            画面（tkinter）。cli と同じ「呼ぶだけの係」で、処理は書かない（#70）
   pipeline.py       枠。部品の登録（@part）と連携表（ROUTES）、注記の語彙（NOTE_TYPES）を持つ。処理は書かない
   worker.py         小部屋。項目ごとに使い捨ての子プロセス（-I）で枠を回し、受け渡しは JSON だけ
   intake.py         受け取ったファイルを作業用ディレクトリに写し、manifest を作る。ここだけが元ファイルに触る
