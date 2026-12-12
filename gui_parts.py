@@ -50,10 +50,18 @@ def make_parts(tk, ttk, tkfont):
         def _draw(self):
             self.delete("all")
             usable = self._state == "normal"
-            fill = SELECT if (self._hover and usable) else PANEL
-            round_rect(self, 2, 2, self._w_ - 2, self._h_ - 2, self._h_ // 2 - 2,
-                       fill=fill, outline=EDGE if usable else "#232c55")
-            self.create_text(self._w_ / 2, self._h_ / 2, text=self._text,
+            chip = theme.CHIP
+            base = chip["base_hover"] if (self._hover and usable) else chip["base"]
+            gloss = chip["gloss_hover"] if (self._hover and usable) else chip["gloss"]
+            w, h = self._w_, self._h_
+            r = h // 2 - 2
+            # ガラス片の浮き彫り: 地 → 上半分のほのかな光 → 上の縁のハイライト線
+            round_rect(self, 2, 2, w - 2, h - 2, r,
+                       fill=base, outline=chip["edge"] if usable else "#232c55")
+            if usable:
+                round_rect(self, 4, 4, w - 4, int(h * 0.55), max(r - 3, 3), fill=gloss, outline="")
+                self.create_line(r + 3, 4, w - r - 3, 4, fill=chip["shine"])
+            self.create_text(w / 2, h / 2, text=self._text,
                              fill=ACCENT if usable else MUTE)
 
         def config(self, **kw):
@@ -86,8 +94,11 @@ def make_parts(tk, ttk, tkfont):
 
         def _redraw(self, _e=None):
             w, h = self._c.winfo_width(), self._c.winfo_height()
+            r = self._radius
             self._c.delete("card")
-            round_rect(self._c, 1, 1, w - 1, h - 1, self._radius, fill=PANEL, outline=EDGE, tags="card")
+            round_rect(self._c, 1, 1, w - 1, h - 1, r, fill=PANEL, outline=EDGE, tags="card")
+            # 上の縁のハイライト線(ガラス片の浮き彫り)
+            self._c.create_line(r + 2, 3, w - r - 2, 3, fill=theme.CHIP["shine"], tags="card")
             self._c.tag_lower("card")
             self._c.coords(self._win, self._pad, self._pad)
             self._c.itemconfigure(self._win, width=max(w - 2 * self._pad, 10), height=max(h - 2 * self._pad, 10))

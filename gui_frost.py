@@ -45,7 +45,7 @@ def washi_bytes(w4, h4, paper_alpha=128, scale=SCALE, seed=70):
         b = grid[min(y0 + 1, gh - 1)][x0] * (1 - tx) + grid[min(y0 + 1, gh - 1)][min(x0 + 1, gw - 1)] * tx
         return a * (1 - ty) + b * ty
 
-    flecks = {(rng.randrange(w4), rng.randrange(h4)): rng.randint(26, 60) for _ in range(max(w4 * h4 // 90, 1))}
+    flecks = {(rng.randrange(w4), rng.randrange(h4)): rng.randint(22, 50) for _ in range(max(w4 * h4 // 110, 1))}
     pr, pg, pb = PAPER
     lr, lg, lb = LIGHT
     rows = []
@@ -54,9 +54,11 @@ def washi_bytes(w4, h4, paper_alpha=128, scale=SCALE, seed=70):
         for x in range(w4):
             n = noise(x, y)
             fiber = 0.5 * math.sin(x * 0.55 + n * 4.0) + 0.5 * math.sin(y * 0.8 + n * 3.0)
-            ap = paper_alpha + 24 * n + 11 * fiber
+            # 大きくゆらぐ斜めの波(氷ガラスの参照から。うねりは noise で曲げる)
+            wave = math.sin(x * 0.14 + y * 0.26 + n * 2.4)
+            ap = paper_alpha + 20 * n + 7 * fiber
             d2 = ((x - w4 * 0.2) / (h4 * 0.8)) ** 2 + ((y - h4 * 0.18) / (h4 * 0.8)) ** 2
-            al = 54 * math.exp(-d2 * 1.8) + flecks.get((x, y), 0)
+            al = 54 * math.exp(-d2 * 1.8) + flecks.get((x, y), 0) + 16 * (wave + 1) / 2
             ap = max(70, min(int(ap), 200))
             al = min(int(al), 110)
             a = min(ap + al, 235)
@@ -84,6 +86,7 @@ def glass_bytes(w4, h4, scale=SCALE, seed=71):
         for x in range(w4):
             band = (x * 0.6 - y) / max(w4, 1) - 0.04
             a = 9 * math.exp(-(band * 6) ** 2)
+            a += 6 * (math.sin(x * 0.11 + y * 0.21) + 1) / 2  # 波の曇りをごく薄く手前にも
             d2 = ((x - w4 * 0.2) / (h4 * 0.6)) ** 2 + ((y - h4 * 0.15) / (h4 * 0.6)) ** 2
             a += 26 * math.exp(-d2 * 2.2)
             for kx, wav in trails:
