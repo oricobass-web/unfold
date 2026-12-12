@@ -9,6 +9,7 @@ __pycache__/
 # ローカルの個人設定
 CLAUDE.local.md
 .claude/settings.local.json
+gui_settings.json
 
 # OS
 Thumbs.db

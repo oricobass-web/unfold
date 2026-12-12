@@ -21,6 +21,9 @@
 ```
 unfold/
   cli.py            引数の受け取りと、枠の呼び出しだけ。処理は書かない
+  gui.py            画面（tkinter）。cli と同じ「呼ぶだけの係」で、処理は書かない（#70）
+  gui_theme.py      画面の見た目の材料（配色・文言 日英・設定の読み書き・空の仕様と描き手）。tkinter に触らない
+  gui_parts.py      画面の部品（まるいボタン・ガラス板・設定の窓）。tkinter は gui.main から受け取る
   pipeline.py       枠。部品の登録（@part）と連携表（ROUTES）、注記の語彙（NOTE_TYPES）を持つ。処理は書かない
   worker.py         小部屋。項目ごとに使い捨ての子プロセス（-I）で枠を回し、受け渡しは JSON だけ
   intake.py         受け取ったファイルを作業用ディレクトリに写し、manifest を作る。ここだけが元ファイルに触る
