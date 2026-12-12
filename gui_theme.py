@@ -33,12 +33,9 @@ STAR_COLORS = ("#ffffff", "#cfdcff", "#9fb6ff", ACCENT)
 
 # 曇りガラスの濃さ。「窓全体の透明度」と「青い膜」は別の物差し（K の指摘、2026-12-10）:
 # 窓全体を薄くすると前面の文字まで薄くなるので、文字のくっきりは透明度を高く保って守り、
-# 透け具合は膜（acrylic の色のアルファ）の薄さで出す。値は (窓の透明度, 膜 AABBGGRR)。
-FROST_PRESETS = {
-    "light": (0.98, 0x38E8C8B0),   # 淡い: 膜はほんの薄く、背面の色がよく透ける
-    "medium": (0.97, 0x50E8C8B0),  # 標準
-    "heavy": (0.94, 0x90402818),   # 濃い: 墨がかった膜で、背面はほぼ気配だけ
-}
+# 透け具合は裏に敷く和紙の濃さで出す（重ね順は K の決め: ガラス → 文字 → 和紙 → 背面）。
+# ここに在るのは語彙だけで、実体（和紙のアルファと膜の色）は gui_frost.PRESETS が持つ。
+FROST_PRESETS = ("light", "medium", "heavy")
 
 SEASONS = ("spring", "summer", "autumn", "winter")
 TIMES = ("dawn", "day", "dusk", "night")

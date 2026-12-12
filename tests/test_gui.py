@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import gui
+import gui_frost
 import gui_theme as theme
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -95,6 +96,19 @@ def test_空の仕様はどの季節と時刻でも同じ形で色は正しい�
             assert spec["body"] in ("sun", "moon")
             assert isinstance(spec["stars"], bool)
             assert spec["particles"] in (None, "snow", "rain")
+
+
+def test_和紙とガラスの絵は頼んだ大きさで前乗算の約束を守る():
+    # UpdateLayeredWindow に渡す ARGB は前乗算: 色の成分がアルファを超えると表示が壊れる
+    for buf in (gui_frost.washi_bytes(20, 16, scale=2), gui_frost.glass_bytes(20, 16, scale=2)):
+        assert len(buf) == 20 * 16 * 4 * 2 * 2
+        for i in range(0, len(buf), 4):
+            b, g, r, a = buf[i], buf[i + 1], buf[i + 2], buf[i + 3]
+            assert b <= a and g <= a and r <= a
+
+
+def test_透け具合の語彙は設定と和紙の係で同じ():
+    assert set(gui_frost.PRESETS) == set(theme.FROST_PRESETS)
 
 
 def test_空の描き手は頼んだ大きさで全部のピクセルを色で返す():

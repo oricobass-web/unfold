@@ -27,6 +27,7 @@ import webbrowser
 from pathlib import Path
 
 import cli
+import gui_frost
 import gui_parts
 import gui_theme as theme
 import intake
@@ -71,12 +72,12 @@ def item_text(item, lang="ja"):
 
 
 def _frost(root, preset="medium"):
-    """曇りガラスとまるい窓。Windows なら DWM に acrylic のぼかしと角の丸めを頼み、
-    だめなら半透明だけ。膜の濃さと窓全体の透明度は FROST_PRESETS の組。
+    """窓側の下ごしらえ: 高い透明度(文字のくっきりを守る)、ごく薄い墨の膜、丸い角、題字の帯の色。
+    曇らせ方そのもの(和紙とガラス)は gui_frost が受け持つ。
     見た目だけの処理で、どの段で失敗しても黙って素の窓のまま。"""
-    alpha, tint = theme.FROST_PRESETS.get(preset, theme.FROST_PRESETS["medium"])
+    tint = gui_frost.PRESETS.get(preset, gui_frost.PRESETS["medium"])[1]
     try:
-        root.attributes("-alpha", alpha)
+        root.attributes("-alpha", 0.99)
     except Exception:
         pass
     if sys.platform != "win32":
@@ -123,6 +124,7 @@ def main(argv=None):
     root.geometry("1000x720")
     _night_style(root, ttk)
     _frost(root, settings["frost"])
+    frost_layers = gui_frost.attach(root, settings["frost"])  # 和紙とガラス(Windows 以外は None)
 
     q = queue.Queue()
     state = {"manifest": [], "running": False, "sky": None, "spec": None}
@@ -276,6 +278,8 @@ def main(argv=None):
         theme.save_settings(settings)
         body.config(font=body_font())
         _frost(root, settings["frost"])
+        if frost_layers:
+            frost_layers.set_strength(settings["frost"])
         relabel()
         rebuild_sky()
 
