@@ -34,7 +34,7 @@ unfold/
   hidden.py         隠れた部位の観察。ネイティブ表示に出ないもの（見えない文字・見えない行区切り、Markdown ではコメント・文字参照・フロントマター・参照定義・隠す指定・タグの属性）を拾う（#13）
   reconcile.py      部品から元の形に組み直し、元と照合する。落としたものの一覧を出す
   view.py           前段ビューア。部品から自前で不活性な HTML を組み、写しの隣に書き出す（#7）
-  docs/             設計資料（filetypes.md: 形式ごとの危険機構の分類）
+  docs/             設計資料（filetypes.md: 形式ごとの危険機構の分類）・進捗ノート（progress.md）・転び帳（korobicho.md: 失敗と手当の記録）
   tests/            自作の品質検査。作り物のデータは試験がその場で作る（実データは置かない）
   work/             作業用ディレクトリ（.gitignore で除外）
   requirements.txt
