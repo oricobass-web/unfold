@@ -12,9 +12,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-import gui
-import gui_frost
-import gui_theme as theme
+from unfold import gui
+from unfold import gui_frost
+from unfold import gui_theme as theme
 
 ROOT = Path(__file__).resolve().parent.parent
 ESC = chr(0x1B)
@@ -23,7 +23,7 @@ ESC = chr(0x1B)
 def test_importしただけでは画面の部品を読み込まない():
     # CI には画面が無い。gui を import しただけで tkinter が読み込まれると、
     # 画面の無い環境に置けないモジュールになる（tkinter は main() の中でだけ）
-    code = "import sys, gui; sys.exit(0 if 'tkinter' not in sys.modules else 1)"
+    code = "import sys; from unfold import gui; sys.exit(0 if 'tkinter' not in sys.modules else 1)"
     r = subprocess.run([sys.executable, "-c", code], cwd=ROOT)
     assert r.returncode == 0
 

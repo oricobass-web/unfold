@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-import view
+from unfold import view
 
 # view が出してよいタグと属性の全部。入力が何であっても、これ以外は一つも出てはいけない
 ALLOWED_TAGS = {"html", "head", "meta", "title", "style", "body", "h1", "h2", "p", "div", "span"}

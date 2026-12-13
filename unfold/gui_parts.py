@@ -4,8 +4,8 @@ tkinter は import せず、作る側（gui.main）から受け取る。import �
 画面の部品に触らないので、画面の無い環境（CI）でも読み込める。
 """
 
-import gui_theme as theme
-from gui_theme import ACCENT, DIM, EDGE, INK, MUTE, NIGHT, PANEL, SELECT, tr
+from unfold import gui_theme as theme
+from unfold.gui_theme import ACCENT, DIM, EDGE, INK, MUTE, NIGHT, PANEL, SELECT, tr
 
 
 def round_rect(canvas, x1, y1, x2, y2, r, **kw):

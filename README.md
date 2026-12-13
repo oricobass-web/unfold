@@ -39,14 +39,36 @@
 
 ## 動かし方
 
+### cmd / 端末に一行で導入する（pip）
+
 ```
-python -m venv .venv
-.venv\Scripts\activate        # Windows
-pip install -r requirements.txt
-python cli.py <ファイル or ディレクトリ>
+pip install git+https://github.com/oricobass-web/unfold
 ```
 
-画面（GUI）からも使える: `python gui.py`（パスを添えればすぐほどく）。ファイルかフォルダを選んで「ほどく」と、一覧と分解結果が画面に出る（処理と保存される出力は CLI と同じ。tkinter が入っていない環境では従来どおり CLI を使う）。画面の「⚙ 設定」で、言語（日本語／英語。訳されるのは画面の縁だけで、道具の出力は変わらない）、分解結果の欄のフォントと大きさ、曇りガラスの透け具合が選べる（`gui_settings.json` に残る。リポジトリには入れない）。上の空の帯は時刻と季節で変わる（天候は日付から決める作り物で、通信はしない）。
+入れると `unfold`（CLI）と `unfold-gui`（画面）のコマンドが生える:
+
+```
+unfold 怪しい.md
+unfold-gui
+```
+
+アプリ制御の堅い機械（Smart App Control など）では、pip が作る `unfold.exe` は無署名のため実行が塞がれることがある。その場合も同じものがこの形で動く（python.exe は署名済みなので通る）:
+
+```
+python -m unfold 怪しい.md
+```
+
+外部ライブラリは使っていないので、導入されるのは unfold 自身だけ。PyPI には出していない（`pip install unfold` は別の道具が入ってしまうので打たない）。
+
+### リポジトリから動かす（従来どおり）
+
+```
+git clone https://github.com/oricobass-web/unfold
+cd unfold
+python -m unfold.cli <ファイル or ディレクトリ>
+```
+
+画面（GUI）からも使える: `unfold-gui`（または `python -m unfold.gui`。パスを添えればすぐほどく）。ファイルかフォルダを選んで「ほどく」と、一覧と分解結果が画面に出る（処理と保存される出力は CLI と同じ。tkinter が入っていない環境では従来どおり CLI を使う）。画面の「⚙ 設定」で、言語（日本語／英語。訳されるのは画面の縁だけで、道具の出力は変わらない）、分解結果の欄のフォントと大きさ、曇りガラスの透け具合が選べる（設定は使い手ごとの設定フォルダ、Windows なら `%APPDATA%\unfold\gui_settings.json` に残る）。上の空の帯は時刻と季節で変わる（天候は日付から決める作り物で、通信はしない）。
 
 文書は、分解結果の text（`<連番>.text.txt`）に加えて、ブラウザで見られる HTML（`<連番>.view.html`）も書き出される。この HTML は部品から組み直したもので、元のファイルの中身は文字としてだけ載り、リンクも画像もスクリプトも動かない。
 

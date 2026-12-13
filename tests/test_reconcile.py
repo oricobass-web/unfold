@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-import reconcile
-import unfold
+from unfold import reconcile
+from unfold import unfold
 
 
 def _doc_item(tmp_path, name, content: bytes):
@@ -158,7 +158,7 @@ def test_元に無い行を指す部品は不一致として報告する(tmp_pat
 
     out = reconcile.check(item)
 
-    import pipeline
+    from unfold import pipeline
 
     assert out["reconciled"] is False
     assert pipeline.has_note(out, "照合不一致")
@@ -171,7 +171,7 @@ def test_分解が中身を変えていたら不一致として報告する(tmp_
     out = reconcile.check(item)
 
     assert out["reconciled"] is False
-    import pipeline
+    from unfold import pipeline
 
     assert pipeline.has_note(out, "照合不一致")
     assert any(d["type"] == "不一致" for d in out["dropped"])

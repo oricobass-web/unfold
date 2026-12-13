@@ -9,9 +9,9 @@ import html.entities
 import random
 import time
 
-import hidden
-import pipeline
-import render
+from unfold import hidden
+from unfold import pipeline
+from unfold import render
 
 NEL = chr(0x85)
 LS = chr(0x2028)

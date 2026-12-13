@@ -11,13 +11,13 @@
 
 from pathlib import Path
 
-import hidden
+from unfold import hidden
 
 ROOT = Path(__file__).resolve().parent.parent
 ALLOWED = {"\n", "\r", "\t", chr(0x3000)}  # 改行・タブと、日本語でふつうに使う全角空白
 
 # 見張る場所。ソースと試験、文書、CI の設定（CI の設定は、細工されると一番困る場所）
-PATTERNS = ("*.py", "tests/*.py", "*.md", "docs/*.md", ".github/**/*.yml", ".github/**/*.yaml", ".gitignore", ".gitattributes")
+PATTERNS = ("*.py", "*.toml", "unfold/*.py", "tests/*.py", "*.md", "docs/*.md", ".github/**/*.yml", ".github/**/*.yaml", ".gitignore", ".gitattributes")
 
 
 def _raw_invisibles(text):
@@ -35,7 +35,7 @@ def _watched():
 def test_見張る場所にソースと文書とCIの設定が入っている():
     # 探す場所を間違えて、空振りで通らないように
     names = {p.relative_to(ROOT).as_posix() for p in _watched()}
-    assert {"hidden.py", "reconcile.py", "tests/test_hidden.py", "README.md", "DESIGN.md"} <= names
+    assert {"unfold/hidden.py", "unfold/reconcile.py", "tests/test_hidden.py", "README.md", "DESIGN.md"} <= names
     assert any(n.startswith(".github/") for n in names)
     assert len(names) > 20
 

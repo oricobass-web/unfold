@@ -2,7 +2,7 @@
 
 import pytest
 
-import pipeline
+from unfold import pipeline
 
 
 def test_登録した部品が順に呼ばれる():

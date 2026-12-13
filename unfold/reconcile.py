@@ -11,7 +11,7 @@
 
 from pathlib import Path
 
-import pipeline
+from unfold import pipeline
 
 MAX_DROPPED = 1000  # 1 項目あたりの一覧の上限。超えた分は件数と文字数に畳む（#26）
 

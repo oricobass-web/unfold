@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-import cli
-import intake
-import sandbox
-import worker
+from unfold import cli
+from unfold import intake
+from unfold import sandbox
+from unfold import worker
 
 
 def _sample(tmp_path, name="見本.md"):

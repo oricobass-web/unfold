@@ -14,7 +14,9 @@
 import datetime
 import json
 import math
+import os
 import random
+import sys
 from pathlib import Path
 
 # ---- 配色（夜の基調。画面の板やボタンはこの色のまま、空の帯だけが時刻で変わる） ----
@@ -137,7 +139,16 @@ def tr(lang, key, **kw):
 
 
 # ---- 設定 ----
-SETTINGS_PATH = Path(__file__).resolve().parent / "gui_settings.json"
+def _settings_home():
+    """設定の置き場所: 使い手ごとの設定フォルダ（pip で入れた場合、パッケージの中は置き場にならない）。"""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or str(Path.home())
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "unfold"
+
+
+SETTINGS_PATH = _settings_home() / "gui_settings.json"
 DEFAULT_SETTINGS = {
     "language": "ja",        # "ja" | "en"
     "font_family": "",       # 空 = 既定の等幅（TkFixedFont）
@@ -169,7 +180,9 @@ def load_settings(path=None):
 
 
 def save_settings(settings, path=None):
-    Path(path or SETTINGS_PATH).write_text(
+    target = Path(path or SETTINGS_PATH)
+    target.parent.mkdir(parents=True, exist_ok=True)  # 設定フォルダは初回に作る
+    target.write_text(
         json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 

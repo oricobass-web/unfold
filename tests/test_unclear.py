@@ -7,13 +7,13 @@
 import random
 import time
 
-import hidden
-import pipeline
-import reconcile
-import render
-import unclear
-import unfold
-import view
+from unfold import hidden
+from unfold import pipeline
+from unfold import reconcile
+from unfold import render
+from unfold import unclear
+from unfold import unfold
+from unfold import view
 
 NBSP, THIN, IDEO = chr(0xA0), chr(0x2009), chr(0x3000)
 CYR_A, CYR_O, GREEK_MU, FULL_A = chr(0x430), chr(0x43E), chr(0x3BC), chr(0xFF21)
