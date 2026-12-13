@@ -6,6 +6,7 @@ from pathlib import Path
 
 import intake
 import pipeline
+import sandbox
 import worker
 from render import decorate, defuse, visible, wants_color  # 画面の整えだけ借りる。部品の登録は子プロセスの中で行う
 
@@ -41,14 +42,17 @@ def _notes_text(item):
     return "; ".join(pieces)
 
 
-def format_manifest(manifest, run_dir):
-    """manifest を一覧の text に整える。"""
+def format_manifest(manifest, run_dir, box_note=None):
+    """manifest を一覧の text に整える。box_note は檻の強さの明記（砂箱の行）。"""
     # パスは / 区切りで表示する。Windows のファイル名に \ は使えないので曖昧にならず、
     # visible() の \ エスケープ（#25）でパスが二重バックスラッシュだらけになるのを避ける
     lines = [
         f"# unfold manifest（{len(manifest)} 件）",
         f"# 写し先: {visible(Path(run_dir).as_posix())}",
     ]
+    if box_note is not None:
+        # どの強さの檻で読んだかを黙らせない。「なし」も書く
+        lines.append(f"# 砂箱: {visible(box_note)}")
     failed = []
     for i, item in enumerate(manifest, start=1):
         notes = _notes_text(item)
@@ -65,7 +69,7 @@ def format_manifest(manifest, run_dir):
     return "\n".join(lines) + "\n"
 
 
-def _run_apart(number, item, timeout):
+def _run_apart(number, item, timeout, box=None):
     """項目ひとつを小部屋に通す。長く待つかもしれないときは、始める前に一行知らせる。
 
     許す時間は大きさに応じて伸びるので、大きなファイルでは何も出ないまま何十秒も待つことがある。
@@ -76,7 +80,7 @@ def _run_apart(number, item, timeout):
     allowed = worker.time_allowed(item) if timeout is None else timeout
     if allowed > worker.TIMEOUT_SECONDS and not pipeline.has_note(item, "大きすぎる"):
         print(f"# {number:03d} を確認中（{item['bytes']} bytes、最大 {allowed:g} 秒）…", file=sys.stderr, flush=True)
-    return worker.run_apart(item, timeout=timeout)
+    return worker.run_apart(item, timeout=timeout, box=box)
 
 
 def main(argv=None):
@@ -108,12 +112,25 @@ def main(argv=None):
         default="auto",
         help="分解結果を端末で装飾して出すか（既定: auto = 端末に出すときだけ。NO_COLOR があれば出さない）。保存する text は常に素のまま",
     )
+    parser.add_argument(
+        "--no-sandbox",
+        action="store_true",
+        help="読み係を砂箱（檻）に入れずに動かす（既定: 作れる環境では常に檻の中。一覧に檻の強さが出る）",
+    )
     args = parser.parse_args(argv)
 
     try:
         manifest, run_dir = intake.take(args.path, args.work, max_bytes=args.max_bytes)
-        manifest = [_run_apart(i, item, args.timeout) for i, item in enumerate(manifest, start=1)]
-        text = format_manifest(manifest, run_dir)
+        if args.no_sandbox:
+            box, box_note = None, "なし（--no-sandbox の指定）"
+        else:
+            box, box_note = sandbox.open_box(run_dir)
+        try:
+            manifest = [_run_apart(i, item, args.timeout, box) for i, item in enumerate(manifest, start=1)]
+        finally:
+            if box is not None:
+                box.close()  # 足した ACL を消し、檻を畳む
+        text = format_manifest(manifest, run_dir, box_note)
         print(text, end="")
         with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # 写しと同じく排他的に新規作成
             f.write(text)

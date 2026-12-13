@@ -49,32 +49,40 @@ def time_allowed(item):
     return min(TIMEOUT_MAX_SECONDS, TIMEOUT_SECONDS + TIMEOUT_PER_MB * size // 1_000_000)
 
 
-def run_apart(item, timeout=None, _argv=None):
+def run_apart(item, timeout=None, _argv=None, box=None):
     """項目ひとつを子プロセスの枠に通して返す。失敗は「未完」の注記として返す。
 
     timeout を省くと、大きさに応じた秒数（time_allowed）になる。指定すればその秒数で固定。
-    _argv は試験用の差し替え口（遅い子・壊れる子を演じさせる）。
+    box を渡すと、子は檻（sandbox の Box）の中で動く。この係は檻の中身を知らず、
+    box.run_worker(入力の文字, 秒数) が (exit code, stdout の文字) を返し、時間切れを
+    subprocess.TimeoutExpired で言う、という約束だけに頼る。受け渡しと確かめは従来と同じ。
+    _argv は試験用の差し替え口（遅い子・壊れる子を演じさせる。box より優先）。
     """
     if timeout is None:
         timeout = time_allowed(item)
-    argv = _argv or [sys.executable, "-I", str(_HERE / "worker.py")]
+    payload = json.dumps(item, ensure_ascii=False)
     try:
-        proc = subprocess.run(
-            argv,
-            input=json.dumps(item, ensure_ascii=False),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",  # 読めないバイトで親が落ちない。置換文字になり、JSON として読めなければ未完
-            timeout=timeout,
-            cwd=str(_HERE),  # work/ の中では動かさない
-        )
+        if box is not None and _argv is None:
+            returncode, stdout = box.run_worker(payload, timeout)
+        else:
+            argv = _argv or [sys.executable, "-I", str(_HERE / "worker.py")]
+            proc = subprocess.run(
+                argv,
+                input=payload,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",  # 読めないバイトで親が落ちない。置換文字になり、JSON として読めなければ未完
+                timeout=timeout,
+                cwd=str(_HERE),  # work/ の中では動かさない
+            )
+            returncode, stdout = proc.returncode, proc.stdout
     except subprocess.TimeoutExpired:
         return pipeline.note(item, "未完", f"時間切れ（{timeout} 秒）")
-    if proc.returncode != 0:
-        return pipeline.note(item, "未完", f"異常終了（exit {proc.returncode}）")
+    if returncode != 0:
+        return pipeline.note(item, "未完", f"異常終了（exit {returncode}）")
     try:
-        out = json.loads(proc.stdout)
+        out = json.loads(stdout)
     except (ValueError, RecursionError):  # 括弧を何万重にも重ねた返事は RecursionError になる
         out = None
     if not isinstance(out, dict):
