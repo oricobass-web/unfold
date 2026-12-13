@@ -31,6 +31,7 @@ import gui_frost
 import gui_parts
 import gui_theme as theme
 import intake
+import sandbox
 import worker
 from gui_theme import ACCENT, DIM, EDGE, FIELD, INK, NIGHT, PANEL, SELECT, STAR_COLORS, tr
 from render import defuse, visible
@@ -289,13 +290,18 @@ def main(argv=None):
     def work(path):
         try:
             manifest, run_dir = intake.take(path, "work")
+            box, box_note = sandbox.open_box(run_dir)  # CLI と同じ檻(作れない環境では「なし」と明記)
             total = len(manifest)
             done = []
-            for i, item in enumerate(manifest, start=1):
-                allowed = worker.time_allowed(item)
-                q.put(("status", tr(lang(), "checking", i=i, n=total, b=item["bytes"], s=allowed)))
-                done.append(worker.run_apart(item, timeout=None))
-            text = cli.format_manifest(done, run_dir)
+            try:
+                for i, item in enumerate(manifest, start=1):
+                    allowed = worker.time_allowed(item)
+                    q.put(("status", tr(lang(), "checking", i=i, n=total, b=item["bytes"], s=allowed)))
+                    done.append(worker.run_apart(item, timeout=None, box=box))
+            finally:
+                if box is not None:
+                    box.close()
+            text = cli.format_manifest(done, run_dir, box_note)
             with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # CLI と同じく排他的に新規作成
                 f.write(text)
             q.put(("done", done, run_dir, text))

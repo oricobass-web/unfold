@@ -48,7 +48,7 @@ def test_timeoutは省けば大きさ任せで指定すれば固定(tmp_path, mo
     src = tmp_path / "a.md"
     src.write_text("x", encoding="utf-8")
     seen = []
-    monkeypatch.setattr(cli.worker, "run_apart", lambda item, timeout=None: seen.append(timeout) or item)
+    monkeypatch.setattr(cli.worker, "run_apart", lambda item, timeout=None, box=None: seen.append(timeout) or item)
 
     assert cli.main([str(src), "--work", str(tmp_path / "w1")]) == 0
     assert cli.main([str(src), "--work", str(tmp_path / "w2"), "--timeout", "3"]) == 0
@@ -69,7 +69,7 @@ def test_長く待つかもしれない項目は始める前に知らせる(tmp_
         item("huge.md", 50_000_000, notes=[{"type": "大きすぎる", "text": "50000000 bytes"}]),
     ]
     monkeypatch.setattr(cli.intake, "take", lambda *a, **k: (manifest, run_dir))
-    monkeypatch.setattr(cli.worker, "run_apart", lambda item, timeout=None: item)
+    monkeypatch.setattr(cli.worker, "run_apart", lambda item, timeout=None, box=None: item)
 
     assert cli.main([str(tmp_path), "--work", str(tmp_path / "w")]) == 0
     captured = capsys.readouterr()
@@ -88,7 +88,7 @@ def test_失敗した項目があると開かない案内が出る(tmp_path, cap
     src = tmp_path / "a.md"
     src.write_text("x", encoding="utf-8")
     monkeypatch.setattr(
-        cli.worker, "run_apart", lambda item, timeout=None: pipeline.note(item, "未完", "時間切れ")
+        cli.worker, "run_apart", lambda item, timeout=None, box=None: pipeline.note(item, "未完", "時間切れ")
     )
 
     rc = cli.main([str(src), "--work", str(tmp_path / "w")])
@@ -118,7 +118,7 @@ def test_子の返事に残った制御文字は画面にも一覧にも生で�
     src.write_text("x", encoding="utf-8")
     esc, bel = chr(27), chr(7)
     lie = {"kind": "文書" + esc + "[31m", "text": "## 偽" + esc + "[2J" + esc + "]0;x" + bel + "\r\n二行目\n"}
-    monkeypatch.setattr(cli.worker, "run_apart", lambda item, timeout=None: {**item, **lie})
+    monkeypatch.setattr(cli.worker, "run_apart", lambda item, timeout=None, box=None: {**item, **lie})
 
     for n, color in enumerate(("never", "always")):
         work = tmp_path / f"w{n}"
