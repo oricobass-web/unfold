@@ -8,7 +8,7 @@ import os
 import re
 from pathlib import Path
 
-import pipeline
+from unfold import pipeline
 
 # 端末の装飾（#7 段階 1）に使うエスケープはこの表にあるものだけ。入力からは作らない
 _BOLD = "\x1b[1m"

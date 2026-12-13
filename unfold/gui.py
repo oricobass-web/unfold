@@ -26,15 +26,15 @@ import threading
 import webbrowser
 from pathlib import Path
 
-import cli
-import gui_frost
-import gui_parts
-import gui_theme as theme
-import intake
-import sandbox
-import worker
-from gui_theme import ACCENT, DIM, EDGE, FIELD, INK, NIGHT, PANEL, SELECT, STAR_COLORS, tr
-from render import defuse, visible
+from unfold import cli
+from unfold import gui_frost
+from unfold import gui_parts
+from unfold import gui_theme as theme
+from unfold import intake
+from unfold import sandbox
+from unfold import worker
+from unfold.gui_theme import ACCENT, DIM, EDGE, FIELD, INK, NIGHT, PANEL, SELECT, STAR_COLORS, tr
+from unfold.render import defuse, visible
 
 POLL_MS = 100        # 別スレッドからの知らせを拾う間隔
 SKY_MS = 600000      # 空を描き直す間隔（10 分。時間帯が変われば空が変わる）

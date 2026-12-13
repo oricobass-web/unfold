@@ -32,7 +32,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-import pipeline
+from unfold import pipeline
 
 REPLACEMENT = chr(0xFFFD)
 

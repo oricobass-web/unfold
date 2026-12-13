@@ -1,6 +1,6 @@
 """種類判定（detect）の試験。写しに相当するファイルをその場で作って通す。"""
 
-import detect
+from unfold import detect
 
 
 def _item(tmp_path, name, content: bytes, notes=None):
@@ -107,7 +107,7 @@ def test_観察の量は見た対象の量(tmp_path):
 
 def test_不明の観察は一覧の一行に全部並ぶ数に収まる(tmp_path):
     # 不明は分解に進まないので、一覧の一行だけが見え場。観察を四つにすると黙って畳まれる
-    import cli
+    from unfold import cli
 
     out = detect.scan(_item(tmp_path, "a.txt", b"PK\x03\x04" + b"A" * 600))
     observed = [n for n in out["notes"] if detect.pipeline.NOTE_TYPES[n["type"]] == "観察"]
@@ -147,12 +147,12 @@ def test_既にある札は消さずに食い違いと観察を足す(tmp_path):
 
 
 def test_枠経由でも不明の列からdetectが呼ばれる(tmp_path):
-    import pipeline
+    from unfold import pipeline
 
     # detect が「文書」と書くと、枠は文書の列（unfold から view まで）に乗り換える。その部品が
     # 登録されていないと KeyError になる。ほかの試験ファイルが先に import してくれることに
     # 頼らず、ここで登録する（このファイルだけを回しても通るように。#41 で気づいた）
-    import hidden, reconcile, render, unclear, unfold, view  # noqa: E401, F401
+    from unfold import hidden, reconcile, render, unclear, unfold, view  # noqa: E401, F401
 
     item = _item(tmp_path, "a.md", "本文".encode("utf-8"))
     out = pipeline.run(item)

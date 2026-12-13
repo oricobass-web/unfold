@@ -21,13 +21,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-_HERE = Path(__file__).resolve().parent
-if str(_HERE) not in sys.path:
-    # -I（隔離モード）で起動された子は自分のディレクトリが import パスに入らないため、
-    # ここだけ明示して許す（work/ やカレントディレクトリは入れない）
-    sys.path.insert(0, str(_HERE))
+_HERE = Path(__file__).resolve().parent  # unfold パッケージの場所
+if str(_HERE.parent) not in sys.path:
+    # -I（隔離モード）で起動された子は import パスが素のままで、unfold パッケージが
+    # 見つからない。パッケージの親（リポジトリの根、または site-packages）だけ明示して
+    # 許す（work/ やカレントディレクトリは入れない）
+    sys.path.insert(0, str(_HERE.parent))
 
-import pipeline  # noqa: E402
+from unfold import pipeline  # noqa: E402
 
 TIMEOUT_SECONDS = 10  # 1 ファイルあたりの土台。大きさに関わらず、ここまでは待つ
 TIMEOUT_PER_MB = 3  # 大きさに応じて足す幅（1MB あたりの秒数）
@@ -179,13 +180,13 @@ def _accept(item, out):
 
 def _child_main():
     """子プロセスの入口: stdin の項目を枠に通し、結果を stdout に JSON で返す。"""
-    import detect  # noqa: F401  部品の登録（子プロセスの中で）
-    import hidden  # noqa: F401
-    import unclear  # noqa: F401
-    import reconcile  # noqa: F401
-    import render  # noqa: F401
-    import unfold  # noqa: F401
-    import view  # noqa: F401
+    from unfold import detect  # noqa: F401  部品の登録（子プロセスの中で）
+    from unfold import hidden  # noqa: F401
+    from unfold import unclear  # noqa: F401
+    from unfold import reconcile  # noqa: F401
+    from unfold import render  # noqa: F401
+    from unfold import unfold  # noqa: F401
+    from unfold import view  # noqa: F401
 
     # 入出力はバイトで持ち、UTF-8 を明示する。-I の子は環境変数を無視するので、
     # 端末のコードページ任せにすると Windows で中身が化け、枠が素通りする

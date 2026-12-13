@@ -135,6 +135,9 @@ class Box:
             dlls = prefix / "DLLs"
             if dlls.is_dir():
                 self._grant(str(dlls), "(OI)(CI)(RX)")
+            # unfold パッケージと、その親（リポジトリの根か site-packages）。親は
+            # 子の import が unfold パッケージを見つけるための一覧だけ（歩き直さない付与）
+            self._grant_folder_only(str(_HERE.parent))
             self._grant(str(_HERE), "(RX)")
             self._grant(str(_HERE / "*.py"), "(RX)")
             # 書けるのはこの実行の保存先だけ（写しを読むのも、text と HTML を書くのもここ）

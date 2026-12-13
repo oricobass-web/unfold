@@ -5,6 +5,9 @@ work/
 __pycache__/
 *.pyc
 .venv/
+build/
+dist/
+*.egg-info/
 
 # ローカルの個人設定
 CLAUDE.local.md
@@ -14,3 +17,7 @@ gui_settings.json
 # OS
 Thumbs.db
 .DS_Store
+
+# 席のローカル作業場と K の一時ファイル
+.claude/
+battery-report.html

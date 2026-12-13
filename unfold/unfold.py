@@ -17,7 +17,7 @@ detect が「文書」と言った項目だけが枠経由でここに来る。�
 import re
 from pathlib import Path
 
-import pipeline
+from unfold import pipeline
 
 SENTENCE_ENDS = "。．！？!?"
 

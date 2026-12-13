@@ -7,8 +7,8 @@
 import sys
 from pathlib import Path
 
-import pipeline
-import worker
+from unfold import pipeline
+from unfold import worker
 
 
 def _item(tmp_path, name="a.md", content="# 題\n本文。"):

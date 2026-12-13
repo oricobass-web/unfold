@@ -19,8 +19,8 @@ import hashlib
 import html
 from pathlib import Path
 
-import pipeline
-from render import active_lines, dropped_lines, hidden_lines, unclear_lines, visible  # 文面と可視化を借りる
+from unfold import pipeline
+from unfold.render import active_lines, dropped_lines, hidden_lines, unclear_lines, visible  # 文面と可視化を借りる
 
 MAX_LEVEL = 6  # 見出しの深さの見た目はここまで。元の深さは文字（見出し N）で必ず出す
 

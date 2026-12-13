@@ -4,11 +4,11 @@ import argparse
 import sys
 from pathlib import Path
 
-import intake
-import pipeline
-import sandbox
-import worker
-from render import decorate, defuse, visible, wants_color  # 画面の整えだけ借りる。部品の登録は子プロセスの中で行う
+from unfold import intake
+from unfold import pipeline
+from unfold import sandbox
+from unfold import worker
+from unfold.render import decorate, defuse, visible, wants_color  # 画面の整えだけ借りる。部品の登録は子プロセスの中で行う
 
 
 MANIFEST_MAX_PER_LEVEL = 3  # 一覧は一行の要約。階層ごとにここまで見せ、残りは件数と文字数に畳む

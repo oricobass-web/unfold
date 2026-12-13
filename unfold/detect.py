@@ -10,7 +10,7 @@
 
 from pathlib import Path
 
-import pipeline
+from unfold import pipeline
 
 DOC_EXTS = {".md", ".txt"}
 CODE_EXTS = {".py", ".js", ".rb", ".sh", ".ps1", ".bat", ".cmd", ".c", ".h", ".java", ".go", ".rs", ".ts"}

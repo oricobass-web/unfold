@@ -46,7 +46,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-import pipeline
+from unfold import pipeline
 
 # 字形を持たない文字の閉じた一覧。Unicode の分類（Cf など）で引かないのは、Cf にも字形の
 # ある文字（アラビア数字の記号など）があり、Cf の外にも字形の無い文字（異体字セレクタ、

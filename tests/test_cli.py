@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-import cli
+from unfold import cli
 
 
 def test_cliが一覧を表示してmanifestを書き出す(tmp_path, capsys):
@@ -83,7 +83,7 @@ def test_長く待つかもしれない項目は始める前に知らせる(tmp_
 
 
 def test_失敗した項目があると開かない案内が出る(tmp_path, capsys, monkeypatch):
-    import pipeline
+    from unfold import pipeline
 
     src = tmp_path / "a.md"
     src.write_text("x", encoding="utf-8")
@@ -100,7 +100,7 @@ def test_失敗した項目があると開かない案内が出る(tmp_path, cap
 
 
 def test_一覧の注記は階層ごとの上限で畳まれる():
-    import pipeline
+    from unfold import pipeline
 
     item = {"kind": "文書", "notes": [], "bytes": 1, "source": "a.md"}
     for i in range(cli.MANIFEST_MAX_PER_LEVEL + 2):

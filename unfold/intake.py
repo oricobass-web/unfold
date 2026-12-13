@@ -20,7 +20,7 @@
 import time
 from pathlib import Path
 
-import pipeline
+from unfold import pipeline
 
 MAX_BYTES = 10_000_000  # これを超えるファイルは写すだけで分解しない
 MAX_SUFFIX = 16  # 写しの名前に引き継ぐ拡張子の長さの上限（ドット込み）

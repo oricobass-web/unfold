@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-import intake
+from unfold import intake
 
 
 def test_取り込んだファイルが一覧に載る(tmp_path):

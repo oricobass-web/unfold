@@ -2,10 +2,10 @@
 
 import time
 
-import hidden
-import pipeline
-import render
-import unfold
+from unfold import hidden
+from unfold import pipeline
+from unfold import render
+from unfold import unfold
 
 
 def _item(tmp_path, name, content: str, notes=None):
@@ -182,9 +182,9 @@ def test_見つからなくても欄は出る():
 
 
 def test_textにもビューにも欄が出る(tmp_path):
-    import reconcile
-    import unclear
-    import view
+    from unfold import reconcile
+    from unfold import unclear
+    from unfold import view
 
     item = _item(tmp_path, "a.md", "# 題\n本文\u200b。<!-- 隠した -->\n")
     out = pipeline.run(item)  # 文書の列を端から端まで
@@ -317,15 +317,15 @@ def test_内訳は欄に出るが件数と文字数には足さない():
         "L   3 見えない文字の内訳: U+202E RIGHT-TO-LEFT OVERRIDE ×1（L3）",
     ]
 
-    import cli
+    from unfold import cli
 
     assert cli._notes_text(item) == "[観察] 見えない文字: U+00AD; [観察] ほか 2 件（計 2 文字）"  # 一覧の「ほか」にも足さない
 
 
 def test_内訳はtextにもビューにも出る(tmp_path):
-    import reconcile
-    import unclear
-    import view
+    from unfold import reconcile
+    from unfold import unclear
+    from unfold import view
 
     text = f"a{_SHY}" * pipeline.MAX_NOTES_PER_TYPE + "\n\n請求書" + _RLO + "gnp.exe\n"
     out = pipeline.run(_item(tmp_path, "a.md", text))

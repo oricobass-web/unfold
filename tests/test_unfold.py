@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-import unfold
+from unfold import unfold
 
 
 def _item(tmp_path, name, content: bytes, notes=None):
@@ -97,7 +97,7 @@ def test_リンクの中の素のURLは二重に数えない(tmp_path):
 def test_リンクを何万個並べても時間内に畳んで数える(tmp_path):
     import time
 
-    import pipeline
+    from unfold import pipeline
 
     md = "[t](x)" * 40000 + "\n"  # 240KB・1 行。レビュー指摘 F1 の再現（修正前は約 10 秒で時間切れ）
     start = time.monotonic()
