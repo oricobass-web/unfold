@@ -82,3 +82,4 @@
 - 何が: packaging の commit で `git add -A` を打ち、追跡外だった席の作業場（`.claude/worktrees` の中の別リポジトリ 10 個）と K の一時ファイル（battery-report.html）まで入れて push した。直後に commit の統計（48 ファイル）で気づき、.gitignore に足して amend と force push で消した
 - 根: 「いまの変更は全部この仕事のもの」と思い込み、add の前に追跡外を見なかった。作業場のリポジトリには、仕事と無関係の私物が置かれることがある
 - 手当: **済（仕組み）**。.gitignore に `.claude/` と battery-report.html を足した（同じ物は機械的に入らなくなった）。覚え: add は対象を名指しするか、`-A` の前に `git status` で追跡外の物を見る
+- 追記（2026-12-14）: push された commit は枝から消しても GitHub に SHA 指定で残ると分かった（完全に消すにはサポート依頼）。手当を一段上げた: 追跡ファイルの許可表を `tests/test_sources.py` が見張り、許可表の外のファイルは PR の CI で止まる。床にも「個人や機械の情報を含むファイルは置かない」を明記（docs/roles.md）
