@@ -7,9 +7,18 @@
 この道具は、混入を見えるようにして注意を向けさせるためのもの。自分のソースに見えない文字が
 あると、読む人には細工（Trojan Source）と区別がつかず、探す文字の一覧も読んで確かめられない。
 だから、試験の材料も含めて、見えない文字は必ずエスケープか chr() で書く。
+
+もう一つの見張り: 追跡されるファイルは許可表の中だけ（2026-12-13 の転び。`git add -A` が
+個人の一時ファイルまで commit に入れて public に push した）。個人や機械の情報を含むファイル
+（診断レポート・設定・ログ・スクリーンショット）は、そもそも repo に置かない。新しい種類の
+ファイルを置くときは、ここに意図して一行足すのが関門になる。
 """
 
+import subprocess
+from fnmatch import fnmatch
 from pathlib import Path
+
+import pytest
 
 from unfold import hidden
 
@@ -17,7 +26,22 @@ ROOT = Path(__file__).resolve().parent.parent
 ALLOWED = {"\n", "\r", "\t", chr(0x3000)}  # 改行・タブと、日本語でふつうに使う全角空白
 
 # 見張る場所。ソースと試験、文書、CI の設定（CI の設定は、細工されると一番困る場所）
-PATTERNS = ("*.py", "*.toml", "unfold/*.py", "tests/*.py", "*.md", "docs/*.md", ".github/**/*.yml", ".github/**/*.yaml", ".gitignore", ".gitattributes")
+PATTERNS = ("*.py", "*.toml", "unfold/*.py", "tests/*.py", "tools/*.py", "*.md", "docs/*.md", ".github/**/*.yml", ".github/**/*.yaml", ".gitignore", ".gitattributes")
+
+# 追跡してよいファイルの許可表。名指しの根のファイルと、場所ごとの形
+TRACKED_NAMES = {
+    "README.md", "DESIGN.md", "CLAUDE.md", "LICENSE",
+    "pyproject.toml", "requirements.txt", ".gitignore", ".gitattributes",
+}
+TRACKED_GLOBS = (
+    "unfold/*.py",
+    "tests/*.py",
+    "docs/*.md",
+    "docs/designs/*.md",
+    "tools/*.py",
+    ".github/workflows/*.yml",
+    ".github/workflows/*.yaml",
+)
 
 
 def _raw_invisibles(text):
@@ -48,6 +72,25 @@ def test_リポジトリに生の見えない文字が無い():
             found[path.relative_to(ROOT).as_posix()] = hits[:5]
 
     assert found == {}  # {ファイル: [(行, 符号), ...]}。頭の BOM もここに出る
+
+
+def test_追跡されているファイルは許可表の中だけ():
+    # git が追跡している全ファイルを許可表と突き合わせる。個人や機械の情報を
+    # 含むファイル（診断レポートなど）が紛れ込んだら、ここが PR の CI で止める
+    try:
+        out = subprocess.run(
+            ["git", "ls-files"], capture_output=True, text=True, cwd=ROOT, check=True
+        )
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("git が使えない場所では見張れない")
+    files = [f for f in out.stdout.splitlines() if f]
+    assert len(files) > 20  # 空振りで通らないように
+    strays = [
+        f
+        for f in files
+        if f not in TRACKED_NAMES and not any(fnmatch(f, g) for g in TRACKED_GLOBS)
+    ]
+    assert strays == []  # 新しい種類を置くなら、許可表に意図して一行足す
 
 
 def test_見張りは生の見えない文字を見つけられる():
