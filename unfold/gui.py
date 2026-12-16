@@ -301,7 +301,8 @@ def main(argv=None):
             finally:
                 if box is not None:
                     box.close()
-            text = cli.format_manifest(done, run_dir, box_note)
+            # 電力の行は子を起こし終えてから確定する（檻の行の流用はしない。#63）
+            text = cli.format_manifest(done, run_dir, box_note, sandbox.power_note(box))
             with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # CLI と同じく排他的に新規作成
                 f.write(text)
             q.put(("done", done, run_dir, text))
