@@ -42,8 +42,9 @@ def _notes_text(item):
     return "; ".join(pieces)
 
 
-def format_manifest(manifest, run_dir, box_note=None):
-    """manifest を一覧の text に整える。box_note は檻の強さの明記（砂箱の行）。"""
+def format_manifest(manifest, run_dir, box_note=None, power_note=None):
+    """manifest を一覧の text に整える。box_note は檻の強さの明記（砂箱の行）。
+    power_note は読み係の電力制御の結果（#63。砂箱の行とは別の一行）。"""
     # パスは / 区切りで表示する。Windows のファイル名に \ は使えないので曖昧にならず、
     # visible() の \ エスケープ（#25）でパスが二重バックスラッシュだらけになるのを避ける
     lines = [
@@ -53,6 +54,9 @@ def format_manifest(manifest, run_dir, box_note=None):
     if box_note is not None:
         # どの強さの檻で読んだかを黙らせない。「なし」も書く
         lines.append(f"# 砂箱: {visible(box_note)}")
+    if power_note is not None:
+        # 読み係の電力の絞りをどう扱ったか。檻の行とは混ぜず、子の申告でなく親の集計
+        lines.append(f"# 電力の絞り: {visible(power_note)}")
     failed = []
     for i, item in enumerate(manifest, start=1):
         notes = _notes_text(item)
@@ -130,7 +134,8 @@ def main(argv=None):
         finally:
             if box is not None:
                 box.close()  # 足した ACL を消し、檻を畳む
-        text = format_manifest(manifest, run_dir, box_note)
+        # 電力の行は子を起こし終えてから確定する（檻の行の流用はしない。#63）
+        text = format_manifest(manifest, run_dir, box_note, sandbox.power_note(box))
         print(text, end="")
         with open(run_dir / "manifest.txt", "x", encoding="utf-8") as f:  # 写しと同じく排他的に新規作成
             f.write(text)

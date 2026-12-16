@@ -45,6 +45,15 @@ _WAIT_TIMEOUT = 0x00000102
 _STILL_ACTIVE = 259
 _ALREADY_EXISTS_HR = 0x800700B7
 
+# 電力の絞りの解除（#63、設計図 issue-63-worker-power 版 1）
+_PROCESS_POWER_THROTTLING = 4  # PROCESS_INFORMATION_CLASS の ProcessPowerThrottling
+_POWER_THROTTLING_CURRENT_VERSION = 1
+_POWER_THROTTLING_EXECUTION_SPEED = 0x1
+
+
+class _POWER_THROTTLING_STATE(ct.Structure):
+    _fields_ = [("Version", wt.ULONG), ("ControlMask", wt.ULONG), ("StateMask", wt.ULONG)]
+
 
 class _SECURITY_ATTRIBUTES(ct.Structure):
     _fields_ = [("nLength", wt.DWORD), ("lpSecurityDescriptor", ct.c_void_p),
@@ -81,6 +90,53 @@ def _base_python():
     return Path(base)
 
 
+def _release_throttle(kernel, hprocess):
+    """子プロセスひとつを、Windows の電力の絞りから外すよう OS に頼む。成否を返す。
+
+    裏で動く読み係は、重い計算を数秒続けると省電力コアへ移されて約 4 分の 1 の
+    速さになり、時間切れに近づく（#63 の実測）。親が、作った子のハンドルに対して
+    「この子の実行速度は絞らないで」とだけ頼む。変えるのはそれだけ——親自身・
+    他のプロセス・システムの電源設定・優先度・コアの固定は触らない。
+
+    成功は「設定できた」の意味で、実際の速さや消費電力の保証ではない。失敗
+    （API が無い古い Windows・OS の拒否）でも読み取りは檻のまま続ける。
+    想定内の失敗だけを False にし、それ以外の例外は隠さず上へ。
+    """
+    try:
+        fn = kernel.SetProcessInformation
+    except AttributeError:
+        return False  # API 未提供。OS 任せのまま続ける
+    fn.argtypes = [wt.HANDLE, ct.c_int, ct.c_void_p, wt.DWORD]
+    fn.restype = wt.BOOL
+    state = _POWER_THROTTLING_STATE(
+        _POWER_THROTTLING_CURRENT_VERSION, _POWER_THROTTLING_EXECUTION_SPEED, 0)
+    try:
+        return bool(fn(hprocess, _PROCESS_POWER_THROTTLING,
+                       ct.pointer(state), ct.sizeof(state)))
+    except OSError:
+        return False  # OS が呼び出しを拒んだ。読み取りは続ける
+
+
+def power_note(box):
+    """読み係の電力制御の結果を、一覧のメタ情報に書く一行にする。
+
+    集計は親が数えた box.power_results だけ（子の申告は使わない）。表示の契約:
+    全部成功・全部失敗・混在・未試行・対象外が区別できること（設計図 #63 版 1）。
+    """
+    if box is None:
+        return "対象外（檻の無い実行では従来どおり）"
+    results = box.power_results
+    if not results:
+        return "未試行（檻の中の読み係を起動していない）"
+    ok = sum(1 for r in results if r)
+    ng = len(results) - ok
+    if ng == 0:
+        return f"解除を設定した（{ok} 件。実際の速さの保証ではない）"
+    if ok == 0:
+        return f"解除を設定できず、OS 任せで動かした（{ng} 件）"
+    return f"解除の設定が混在: 成功 {ok} 件・失敗 {ng} 件"
+
+
 class Box:
     """AppContainer の檻ひとつ。open_box で作り、close で畳む（ACL も消す）。"""
 
@@ -94,6 +150,7 @@ class Box:
         self._granted = []  # icacls で足した場所（close で消す）
         self._folder_granted = []  # フォルダ一枚だけ足した場所（close で ACE を抜く）
         self._python = _base_python()
+        self.power_results = []  # 子ごとの電力の絞りの解除の成否（親が数える。#63）
         self._setup(Path(run_dir))
 
     # --- 檻の組み立てと片付け ---
@@ -285,6 +342,10 @@ class Box:
                 for h in (in_w, out_r, err_r):
                     self._kernel.CloseHandle(h)
                 return -1, ""
+
+            # 作れた子をすぐ電力の絞りから外す（#63）。入力を渡すより前・一回だけ。
+            # 失敗しても読み取りは檻のまま続け、成否は一覧のメタ情報の集計に出す
+            self.power_results.append(_release_throttle(self._kernel, pi.hProcess))
 
             # 受け渡しは別糸で: stdin を書き切るのと、stderr を読み捨てるのが詰まらないように
             def feed():
