@@ -37,24 +37,24 @@ def _cpu_load():
         r = subprocess.run(
             ["powershell", "-NoProfile", "-Command",
              "(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average"],
-            capture_output=True, text=True, timeout=20)
+            capture_output=True, text=True, errors="replace", timeout=20)
         return float(r.stdout.strip())
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
         return None
 
 
 def _machine_info():
     try:
-        scheme = subprocess.run(["powercfg", "/getactivescheme"], capture_output=True,
-                                text=True, timeout=20).stdout.strip()
+        scheme = (subprocess.run(["powercfg", "/getactivescheme"], capture_output=True,
+                                 text=True, errors="replace", timeout=20).stdout or "").strip() or "不明"
     except (OSError, subprocess.TimeoutExpired):
         scheme = "不明"
     try:
         r = subprocess.run(
             ["powershell", "-NoProfile", "-Command",
              "(Get-CimInstance Win32_Battery).BatteryStatus"],
-            capture_output=True, text=True, timeout=20)
-        battery = r.stdout.strip() or "なし"
+            capture_output=True, text=True, errors="replace", timeout=20)
+        battery = (r.stdout or "").strip() or "なし"
     except (OSError, subprocess.TimeoutExpired):
         battery = "不明"
     return {
