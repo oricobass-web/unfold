@@ -215,6 +215,23 @@ def test_cliは空入力で未試行と書く(tmp_path, capsys, monkeypatch):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="AppContainer は Windows だけ")
 @pytest.mark.parametrize("release_ok", [True, False])
+def test_異常終了は設定の成否によらず現行どおり(tmp_path, monkeypatch, release_ok):
+    # 試験席の検収（2026-12-17）で「異常終了×設定成否の組が製品の試験に無い」と
+    # 指摘された分。箱の中の子が読めない写しで失敗しても、現行の未完と片付けのまま
+    item, run_dir = _take(tmp_path)
+    box = _open_box_or_skip(run_dir)
+    broken = {**item, "copy": str(tmp_path / "存在しない写し.md")}
+    try:
+        monkeypatch.setattr(sandbox, "_release_throttle", lambda kernel, h: release_ok)
+        out = worker.run_apart(broken, box=box)
+    finally:
+        box.close()  # 異常終了でも片付けまで届く
+    assert any(n["type"] in ("未完", "失敗") for n in out.get("notes", []))
+    assert box.power_results == [release_ok]  # 失敗した実行でも試行は一回だけ数える
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="AppContainer は Windows だけ")
+@pytest.mark.parametrize("release_ok", [True, False])
 def test_時間切れは設定の成否によらず現行どおり(tmp_path, monkeypatch, release_ok):
     item, run_dir = _take(tmp_path, "長い。" * 2000)
     box = _open_box_or_skip(run_dir)
