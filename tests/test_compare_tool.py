@@ -259,6 +259,18 @@ def test_期限後は新規起動せず打切りと未実施を残す(tmp_path, 
     assert remains == sorted(remains, reverse=True)
 
 
+def test_最後の入力の出力取得中に切れても全体は打切り(tmp_path, monkeypatch, quiet_machine):
+    # 未実施が 0 件でも、行の側に全体打切りが残れば「全体」欄は完了にしない（検収の指摘）
+    clock = FakeClock()
+    plan = {("base-repo", "a.md"): {"status": "完了", "advance": 300},
+            ("impl-repo", "a.md"): {"status": "完了", "advance": 350}}
+    code, rec = _run_outputs(tmp_path, monkeypatch, plan, ["a.md"], clock=clock)
+    assert code == 2
+    assert rec["rows"][0]["判定"] == "比較不能"
+    assert rec["未実施"] == 0
+    assert "打切り" in rec["全体"]
+
+
 def test_timingも期限後の試行は未実施で比率を出さない(tmp_path, monkeypatch, quiet_machine):
     clock = FakeClock()
     plan = {("base-repo", "a.md"): {"status": "完了", "advance": 400},
@@ -316,10 +328,12 @@ def test_不正な予算は実行前に拒否(tmp_path, monkeypatch, extra):
     base, impl = _repo_dirs(tmp_path)
     src = tmp_path / "a.md"
     src.write_text("x", encoding="utf-8")
+    wr = tmp_path / "wr-refused"
     code = pc.main(["timing", "--base", str(base), "--impl", str(impl),
-                    "--input", str(src)] + extra, clock=FakeClock())
+                    "--input", str(src), "--work-root", str(wr)] + extra,
+                   clock=FakeClock())
     assert code == 2
-    assert not (Path.cwd() / "work").exists() or True  # 実行領域も作らない（下で確認）
+    assert not wr.exists()  # 拒否なら実行領域も作らない
 
 
 @pytest.mark.parametrize("argv_build", [

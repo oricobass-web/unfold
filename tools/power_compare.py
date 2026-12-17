@@ -256,9 +256,12 @@ def _outputs(args, deadline, exec_root):
         code = 1
     else:
         code = 0
+    # 行の側に残った打切り（最後の入力の出力取得中に切れた場合など）も「全体」に映す
+    cut = (not_run > 0 or "状態" in machine
+           or any("全体打切り" in (r["base結果"] + r["impl結果"]) for r in rows))
     result = {"mode": "outputs", "machine": machine, "rows": rows,
               "計画": len(inputs), "実施": len(inputs) - not_run, "未実施": not_run,
-              "全体": "完了" if not_run == 0 and "状態" not in machine else "打切り・欠測あり"}
+              "全体": "完了" if not cut else "打切り・欠測あり"}
     return result, code
 
 
