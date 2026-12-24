@@ -642,6 +642,49 @@ def test_outputsは最後の読出しの後でも期限以上なら比較不能(
     assert f and f[0]["工程"] == "出力読出し"
 
 
+@pytest.mark.parametrize("when", ["条件取得", "基点の読出し"])
+def test_outputsは途中で期限が切れても理由と記録を残す(tmp_path, monkeypatch, capsys, when):
+    # 最後の読出しより前で切れた場合も、黙って未実施にせず理由を一度だけ残す（版2 第3節）
+    clock = FakeClock()
+
+    def machine(deadline):
+        if when == "条件取得":
+            clock.advance(600)
+        return dict(_FULL_MACHINE), []
+
+    real_collect = pc._collect_side
+
+    def collect(work, deadline):
+        got = real_collect(work, deadline)
+        if when == "基点の読出し":
+            clock.advance(600)
+        return got
+
+    monkeypatch.setattr(pc, "_machine_info", machine)
+    monkeypatch.setattr(pc, "_collect_side", collect)
+    calls = []
+    plan = {(r, n): {"status": "完了"} for r in ("base-repo", "impl-repo") for n in ("a.md", "b.md")}
+    monkeypatch.setattr(pc, "_launch_cli", _fake_cli(plan, calls))
+    base, impl = _repo_dirs(tmp_path)
+    src = tmp_path / "in"
+    src.mkdir()
+    for name in ("a.md", "b.md"):
+        (src / name).write_text("x", encoding="utf-8")
+    code = pc.main(["outputs", "--base", str(base), "--impl", str(impl),
+                    "--inputs-dir", str(src), "--work-root", str(tmp_path / "wr")], clock=clock)
+    assert code == 2
+    assert len(calls) == (0 if when == "条件取得" else 1)  # 期限後の起動なし
+    out = capsys.readouterr().out
+    assert out.count("# 失敗:") == 1 and "total_deadline" in out
+    saved = list((tmp_path / "wr").rglob("失敗の記録.json"))  # --record 未指定でも残る
+    assert len(saved) == 1
+    rec = json.loads(saved[0].read_text(encoding="utf-8"))
+    assert [f["理由コード"] for f in rec["失敗"]] == ["total_deadline"]
+    assert rec["失敗"][0]["回"] == 1
+    assert rec["失敗"][0]["側"] == ("基点" if when == "条件取得" else "対策")
+    assert [r["判定"] for r in rec["rows"]] == ["比較不能"] * 2
+
+
 # --- C17: 理由コードが場所と次の確認に対応し、原因を区別する ------------------
 
 @pytest.mark.parametrize("d", [

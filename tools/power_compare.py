@@ -453,6 +453,11 @@ def _outputs(args, deadline, exec_root, diag):
                 pair[label] = {"結果": f"未実施（停止: {stop}）"}
                 continue
             if deadline.expired():
+                # 理由は一度だけ残す。後続の未実施を別の故障に数えない（版2 第3節）
+                if not any(f["理由コード"] == "total_deadline" for f in diag.failures):
+                    diag.fail("total_deadline", "全体期限に達した",
+                              影響="この側から後は未実施。この組は比較不能・一致欄は未判定",
+                              次="全体の所要と予算の配分を確認", 回=idx, 側=side_name)
                 pair[label] = {"結果": "未実施（全体打切り）"}
                 continue
             work = exec_root / f"out-{label}-{src.stem}"
