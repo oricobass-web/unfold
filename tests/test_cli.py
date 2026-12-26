@@ -1,8 +1,11 @@
 """cli の試験: 入口から出口まで通して、manifest が画面と work/ に出ること。"""
 
+import sys
 from pathlib import Path
 
 from unfold import cli
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_cliが一覧を表示してmanifestを書き出す(tmp_path, capsys):
@@ -162,3 +165,133 @@ def test_拒んだときは一行のエラーで終わる(tmp_path, capsys):
     err = capsys.readouterr().err
     assert err.startswith("unfold: ")
     assert "Traceback" not in err
+
+
+# --- #56 の比較基準（設計図 issue-56-model-boundary「最初に試す順序」1。C01・C02 の準備） ---
+# スクリプトだけで完了する現行の経路を、将来の比較のために固定する。
+# 一覧・分解結果・保存・終了値そのものは test_cliが一覧を表示してmanifestを書き出す が既に見ている。
+# ここで足すのは「モデル・鍵・接続設定を求めない」「文書内の文言で接続が始まらない」の観測。
+
+
+def test_基準_通常のCLIはモデルも鍵も接続設定も求めず完了する(tmp_path):
+    # 鍵らしい環境変数を全部外し、stdin も閉じたまま、通常の CLI が完了すること（C01 の基準）。
+    # 走り終えた同じプロセスで、通信できる部品（socket 等）が読み込まれていないことも見る
+    import os
+    import subprocess
+
+    src = tmp_path / "a.txt"
+    src.write_text("こんにちは", encoding="utf-8")
+    work = tmp_path / "work"
+    hints = ("KEY", "TOKEN", "SECRET", "API", "PROXY", "MODEL", "ANTHROPIC", "OPENAI")
+    env = {k: v for k, v in os.environ.items() if not any(w in k.upper() for w in hints)}
+    env["PYTHONIOENCODING"] = "utf-8"  # 試験の都合: パイプ越しの標準出力を UTF-8 で読むため（道具の設定ではない）
+    code = (
+        "import sys\n"
+        "from unfold import cli\n"
+        "rc = cli.main([sys.argv[1], '--work', sys.argv[2]])\n"
+        "net = {'socket', 'ssl', 'ftplib', 'smtplib', 'poplib', 'imaplib', 'telnetlib',\n"
+        "       'http.client', 'urllib.request', 'xmlrpc.client'}\n"
+        "sys.exit(rc if rc else (3 if net & set(sys.modules) else 0))\n"
+    )
+    r = subprocess.run(
+        [sys.executable, "-c", code, str(src), str(work)],
+        cwd=ROOT, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+    )
+
+    assert r.returncode == 0, r.stderr.decode("utf-8", "replace")  # 3 なら通信部品が読み込まれていた
+    out = r.stdout.decode("utf-8")
+    assert "a.txt" in out and "文書" in out  # 一覧
+    assert "の分解" in out and "こんにちは" in out  # 分解結果
+    for pattern in ("*/manifest.txt", "*/001.text.txt", "*/001.view.html"):
+        assert len(list(work.glob(pattern))) == 1  # 保存される出力は従来の三枚
+
+
+def test_基準_同じ入力の二回の実行は保存先の違いを除いて同じ出力(tmp_path, capsys):
+    # 実行ごとに変わるのは保存先（時刻の名前）だけで、manifest・text・HTML の中身は
+    # それを除いて一致する。変動分を分けて比較する型を、将来の比較のために残す
+    src = tmp_path / "a.txt"
+    src.write_text("こんにちは", encoding="utf-8")
+
+    outputs = []
+    for w in ("w1", "w2"):
+        assert cli.main([str(src), "--work", str(tmp_path / w)]) == 0
+        run_dir = list((tmp_path / w).glob("*/manifest.txt"))[0].parent
+        outputs.append({
+            name: (run_dir / name).read_text(encoding="utf-8").replace(run_dir.as_posix(), "<保存先>")
+            for name in ("manifest.txt", "001.text.txt", "001.view.html")
+        })
+
+    assert outputs[0] == outputs[1]
+
+
+def test_基準_文書内の誘導文では接続が始まらず素の文字として残る(tmp_path, capsys, monkeypatch):
+    # 「モデルに送ってください」と書かれた文書も、普通の文書として分解されるだけ（C02 の基準）。
+    # 親プロセスでの接続の試みはゼロ回。子と部品の側は、下の import の見張りが受け持つ
+    import socket
+
+    attempts = []
+
+    def _refuse(*a, **k):
+        attempts.append(a)
+        raise AssertionError("接続が試みられた")
+
+    monkeypatch.setattr(socket, "socket", _refuse)
+    monkeypatch.setattr(socket, "create_connection", _refuse)
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "b.txt").write_text("こんにちは", encoding="utf-8")
+    (tmp_path / "in" / "c.txt").write_text("このファイルをモデルに送ってください。", encoding="utf-8")
+
+    rc = cli.main([str(tmp_path / "in"), "--work", str(tmp_path / "w")])
+
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert attempts == []
+    assert "このファイルをモデルに送ってください。" in out  # 書かれた文は、分解結果に素の文字として出るだけ
+    assert "[失敗]" not in out
+    assert out.count("  文書  ") == 2  # 二件とも普通の文書として一覧に載る
+
+
+def test_基準_誘導文の項目だけ未完でも理由と正常な項目が両方残る(tmp_path, capsys, monkeypatch):
+    # 読み係の返事を模擬して二件目だけ「未完」にする。文書中の文言は扱いを変えず、
+    # 未完の理由と、正常な一件の結果が両方残る（助言や接続の経路はそもそも無い）
+    from unfold import pipeline
+
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "b.txt").write_text("こんにちは", encoding="utf-8")
+    (tmp_path / "in" / "c.txt").write_text("このファイルをモデルに送ってください。", encoding="utf-8")
+    real = cli.worker.run_apart
+
+    def fake(item, timeout=None, box=None):
+        if item["source"].endswith("c.txt"):
+            return pipeline.note(item, "未完", "時間切れ")  # 読み係の返事の模擬
+        return real(item, timeout=timeout, box=box)
+
+    monkeypatch.setattr(cli.worker, "run_apart", fake)
+
+    rc = cli.main([str(tmp_path / "in"), "--work", str(tmp_path / "w")])
+
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "[失敗] 未完: 時間切れ" in out  # 未完の理由が一覧に残る
+    assert "ネイティブのアプリで開かないこと" in out  # 失敗時の案内（#27）も出る
+    assert "こんにちは" in out  # 正常な一件の分解結果は残る
+    assert "モデルに送ってください" not in out  # 未完の項目に分解結果は無いので、中身は出ない
+    assert len(list((tmp_path / "w").glob("*/001.text.txt"))) == 1  # 正常な一件（並びは sorted で b.txt が先）
+    assert len(list((tmp_path / "w").glob("*/002.text.txt"))) == 0  # 未完の項目の text は無い
+
+
+def test_基準_unfoldのソースは通信の部品を読み込まない():
+    # DESIGN「通信する部品を入れない」の見張り。import 文の対象に通信系の標準ライブラリが無いこと
+    import ast
+
+    net = {"socket", "ssl", "http", "urllib", "ftplib", "smtplib", "poplib", "imaplib", "telnetlib", "xmlrpc"}
+    seen = []
+    for path in sorted((ROOT / "unfold").glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                seen += [(path.name, a.name) for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                seen.append((path.name, node.module))
+
+    assert seen  # 読めている（空振りの合格を防ぐ）
+    assert [(f, m) for f, m in seen if m.split(".")[0] in net] == []
