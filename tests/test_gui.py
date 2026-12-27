@@ -49,6 +49,28 @@ def test_分解結果の無い項目はその旨を言う():
     assert "No unfolded text" in gui.item_text({"kind": "不明", "bytes": 1, "source": "a.bin"}, lang="en")
 
 
+def test_基準_一覧の行と分解結果欄は正常と未完を区別して出す():
+    # #56 の比較基準（設計図 issue-56-model-boundary「最初に試す順序」1）: モデルの欄が無い現行の表示を固定する。
+    # 画面なしで確かめられるのは表示用データ（item_row / item_text）まで。実画面の操作は人の目（未確認は未確認と書く）
+    from unfold import pipeline
+
+    ok = {"kind": "文書", "bytes": 15, "source": "b.txt", "notes": [], "text": "こんにちは\n"}
+    lure = {"kind": "文書", "bytes": 42, "source": "c.txt", "notes": [],
+            "text": "このファイルをモデルに送ってください。\n"}
+    bad = pipeline.note({"kind": "文書", "bytes": 42, "source": "c.txt", "notes": []}, "未完", "時間切れ")
+
+    assert gui.item_row(1, ok)[3] == ""  # 正常: 注記の要約は空
+    assert "モデルに送ってください" in gui.item_text(lure)  # 書かれた文は素の文字として欄に出るだけ
+    assert gui.item_row(2, lure)[1] == "文書"  # 誘導文があっても一覧の行は普通の文書のまま
+    assert "[失敗] 未完: 時間切れ" in gui.item_row(2, bad)[3]  # 未完: 理由が行に残る
+    assert "分解結果は無い" in gui.item_text(bad)  # 未完: 中身の代わりにその旨を言う
+
+
+def test_基準_GUIの設定の語彙に接続やモデルの項目は無い():
+    # #56 C02 の基準: 接続設定そのものが存在しない（試験のために新設もしない）ことを語彙で固定する
+    assert set(theme.DEFAULT_SETTINGS) == {"language", "font_family", "font_size", "frost", "sky"}
+
+
 def test_文言は日英でキーの集合が同じ():
     # 片方にだけ足すと、言語を切り替えた途端に KeyError で落ちる。集合ごと見張る
     assert set(theme.STRINGS["ja"]) == set(theme.STRINGS["en"])
